@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   chooseAiBidAction,
   chooseAiCard,
   chooseAiNestAndTrump,
 } from '../game/ai.js';
+import { GameError } from '../game/engine.js';
 import { RoomError, RoomManager } from './roomManager.js';
 
 function createSeededRng(seed: number): () => number {
@@ -15,10 +16,15 @@ function createSeededRng(seed: number): () => number {
 }
 
 describe('RoomManager — solo play, private rooms, seat switching, hidden hands, and reconnection', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('supports solo play against 3 AI bots and finishes a full 13-trick hand legally', () => {
     const updates: string[] = [];
     const manager = new RoomManager({
       botDelayMs: 0,
+      trickResolutionDelayMs: 0,
       rng: createSeededRng(101),
       onRoomUpdated: (code) => updates.push(code),
     });
@@ -224,5 +230,106 @@ describe('RoomManager — solo play, private rooms, seat switching, hidden hands
     expect(reconnected.game!.myHand.map((c) => c.id)).toEqual(
       handBeforeDisconnect,
     );
+  });
+
+  it('holds all 4 cards with trickResolution for 2.2s, blocks plays during pause, then sweeps and saves lastCompletedTrick', () => {
+    vi.useFakeTimers();
+
+    const manager = new RoomManager({
+      botDelayMs: 0,
+      trickResolutionDelayMs: 2200,
+      rng: createSeededRng(505),
+    });
+
+    let view = manager.createSoloRoom({
+      playerName: 'Tim',
+      socketId: 'sock-tim',
+      preferredSeat: 'south',
+    });
+
+    // Finish bidding & nest_and_trump synchronously (botDelayMs: 0)
+    while (
+      view.game!.phase === 'bidding' ||
+      view.game!.phase === 'nest_and_trump'
+    ) {
+      const internal = manager.getInternalGameState(view.roomCode)!;
+      if (view.game!.phase === 'bidding') {
+        const decision = chooseAiBidAction(internal, 'south');
+        view =
+          decision.type === 'bid'
+            ? manager.handleBid({
+                roomCode: view.roomCode,
+                playerToken: view.playerToken,
+                amount: decision.amount,
+              })
+            : manager.handlePass({
+                roomCode: view.roomCode,
+                playerToken: view.playerToken,
+              });
+      } else {
+        const decision = chooseAiNestAndTrump(internal, 'south');
+        view = manager.handleNestAndTrump({
+          roomCode: view.roomCode,
+          playerToken: view.playerToken,
+          buryCardIds: decision.buryCardIds,
+          trumpSuit: decision.trumpSuit,
+        });
+      }
+    }
+
+    // Play South's card in Trick 1 (bots finish any remaining cards in Trick 1)
+    expect(view.game!.phase).toBe('playing');
+    const internalBeforePlay = manager.getInternalGameState(view.roomCode)!;
+    const chosen = chooseAiCard(internalBeforePlay, 'south');
+    view = manager.handlePlayCard({
+      roomCode: view.roomCode,
+      playerToken: view.playerToken,
+      cardId: chosen.id,
+    });
+
+    // Trick 1 has all 4 cards visible on the table and trickResolution populated!
+    expect(view.game!.currentTrick).not.toBeNull();
+    expect(view.game!.currentTrick!.plays).toHaveLength(4);
+    expect(view.game!.trickResolution).not.toBeNull();
+    expect(view.game!.trickResolution!.winnerSeat).toBeTruthy();
+    expect(typeof view.game!.trickResolution!.trickValue).toBe('number');
+    expect(typeof view.game!.trickResolution!.hadBull).toBe('boolean');
+    expect(typeof view.game!.trickResolution!.hadBear).toBe('boolean');
+    expect(view.game!.currentTurn).toBeNull();
+    expect(view.game!.lastCompletedTrick).toBeNull();
+
+    // New card plays are blocked while the trick is resolving
+    const anyCardInHand = view.game!.myHand[0];
+    expect(() =>
+      manager.handlePlayCard({
+        roomCode: view.roomCode,
+        playerToken: view.playerToken,
+        cardId: anyCardInHand.id,
+      }),
+    ).toThrow(GameError);
+
+    // At 2199ms, trick is STILL held on the table
+    vi.advanceTimersByTime(2199);
+    const stillPaused = manager.getRoomViewForPlayer(
+      view.roomCode,
+      view.playerToken,
+    );
+    expect(stillPaused.game!.trickResolution).not.toBeNull();
+    expect(stillPaused.game!.currentTrick!.plays).toHaveLength(4);
+
+    // At 2200ms, trick sweeps, saves lastCompletedTrick, and advances to Trick 2!
+    vi.advanceTimersByTime(1);
+    const afterSweep = manager.getRoomViewForPlayer(
+      view.roomCode,
+      view.playerToken,
+    );
+    expect(afterSweep.game!.trickResolution).toBeNull();
+    expect(afterSweep.game!.lastCompletedTrick).not.toBeNull();
+    expect(afterSweep.game!.lastCompletedTrick!.trickNumber).toBe(1);
+    expect(afterSweep.game!.lastCompletedTrick!.plays).toHaveLength(4);
+    expect(afterSweep.game!.currentTrick!.trickNumber).toBe(2);
+    expect(afterSweep.game!.currentTurn).toBe('south');
+
+    manager.clearAllTimers();
   });
 });

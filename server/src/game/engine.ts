@@ -18,6 +18,7 @@ import {
   SEATS,
   Seat,
   Team,
+  TrickResolution,
   TrumpSuit,
 } from './types.js';
 
@@ -213,6 +214,8 @@ export function createGame(options: CreateGameOptions = {}): GameState {
     bidding: createInitialBiddingState(),
     contract: null,
     currentTrick: null,
+    trickResolution: null,
+    lastCompletedTrick: null,
     completedTricks: [],
     capturedCards: { NS: [], EW: [] },
     scores: { NS: 0, EW: 0 },
@@ -250,6 +253,8 @@ export function startNextHand(
     bidding: createInitialBiddingState(),
     contract: null,
     currentTrick: null,
+    trickResolution: null,
+    lastCompletedTrick: null,
     completedTricks: [],
     capturedCards: { NS: [], EW: [] },
   };
@@ -552,6 +557,7 @@ export function getEffectiveSuit(
 export function getLegalCards(state: GameState, seat: Seat): readonly Card[] {
   if (
     state.phase !== 'playing' ||
+    state.trickResolution !== null ||
     state.currentTurn !== seat ||
     !state.currentTrick ||
     !state.contract?.trumpSuit
@@ -713,6 +719,12 @@ export function playCard(
       `Cannot play a card during phase "${state.phase}".`,
     );
   }
+  if (state.trickResolution !== null) {
+    throw new GameError(
+      'TRICK_RESOLVING',
+      'Cannot play a card while the completed trick is resolving.',
+    );
+  }
   if (state.currentTurn !== seat) {
     throw new GameError(
       'NOT_YOUR_TURN',
@@ -754,7 +766,7 @@ export function playCard(
     [seat]: updatedHand,
   };
 
-  // Trick still in progress
+  // Trick still in progress (< 4 cards)
   if (updatedPlays.length < SEATS.length) {
     return {
       ...state,
@@ -767,59 +779,99 @@ export function playCard(
     };
   }
 
-  // Trick complete (4 cards played)
+  // 4th card played -> keep all 4 cards visible on table with trickResolution metadata
+  // until sweepCompletedTrick() clears the table after the display pause.
   const winningPlay = determineTrickWinner(
     updatedPlays,
     state.contract.trumpSuit,
   );
-  const winner = winningPlay.seat;
-  const winnerTeam = getTeam(winner);
+  const winnerSeat = winningPlay.seat;
+  const winnerTeam = getTeam(winnerSeat);
   const valueResult = calculateTrickValue(updatedPlays);
 
-  const completedTrick: CompletedTrick = {
-    trickNumber: state.currentTrick.trickNumber,
-    leader: state.currentTrick.leader,
-    plays: updatedPlays,
-    winner,
+  const trickResolution: TrickResolution = {
+    winnerSeat,
     winnerTeam,
+    trickValue: valueResult.effectiveValue,
     rawMoneyPoints: valueResult.rawMoneyPoints,
     hadBull: valueResult.hadBull,
     hadBear: valueResult.hadBear,
     multiplier: valueResult.multiplier,
-    cardPoints: valueResult.effectiveValue,
+  };
+
+  return {
+    ...state,
+    hands: updatedHands,
+    currentTrick: {
+      ...state.currentTrick,
+      plays: updatedPlays,
+    },
+    trickResolution,
+    currentTurn: null,
+  };
+}
+
+/**
+ * Sweeps a resolved 4-card trick off the table to the winning team, saves it into
+ * `lastCompletedTrick`, and advances to the next trick (or scores the hand after trick 13).
+ */
+export function sweepCompletedTrick(state: GameState): GameState {
+  if (
+    state.phase !== 'playing' ||
+    !state.currentTrick ||
+    !state.trickResolution
+  ) {
+    throw new GameError(
+      'NO_TRICK_TO_SWEEP',
+      'There is no resolved trick waiting to be swept.',
+    );
+  }
+
+  const res = state.trickResolution;
+  const completedTrick: CompletedTrick = {
+    trickNumber: state.currentTrick.trickNumber,
+    leader: state.currentTrick.leader,
+    plays: state.currentTrick.plays,
+    winner: res.winnerSeat,
+    winnerTeam: res.winnerTeam,
+    rawMoneyPoints: res.rawMoneyPoints,
+    hadBull: res.hadBull,
+    hadBear: res.hadBear,
+    multiplier: res.multiplier,
+    cardPoints: res.trickValue,
   };
 
   const updatedCompletedTricks = [...state.completedTricks, completedTrick];
   const updatedCapturedCards: Record<Team, readonly Card[]> = {
     ...state.capturedCards,
-    [winnerTeam]: [
-      ...state.capturedCards[winnerTeam],
-      ...updatedPlays.map((p) => p.card),
+    [res.winnerTeam]: [
+      ...state.capturedCards[res.winnerTeam],
+      ...state.currentTrick.plays.map((p) => p.card),
     ],
   };
 
-  // More tricks remain in this hand
   if (state.currentTrick.trickNumber < state.config.tricksPerHand) {
     const nextTrick: ActiveTrick = {
       trickNumber: state.currentTrick.trickNumber + 1,
-      leader: winner,
+      leader: res.winnerSeat,
       plays: [],
     };
     return {
       ...state,
-      hands: updatedHands,
       currentTrick: nextTrick,
+      trickResolution: null,
+      lastCompletedTrick: completedTrick,
       completedTricks: updatedCompletedTricks,
       capturedCards: updatedCapturedCards,
-      currentTurn: winner,
+      currentTurn: res.winnerSeat,
     };
   }
 
-  // 13th trick finished -> score the hand
   return scoreCompletedHand({
     ...state,
-    hands: updatedHands,
     currentTrick: null,
+    trickResolution: null,
+    lastCompletedTrick: completedTrick,
     completedTricks: updatedCompletedTricks,
     capturedCards: updatedCapturedCards,
     currentTurn: null,

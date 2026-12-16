@@ -81,6 +81,16 @@ export interface ActiveTrick {
   readonly plays: readonly PlayedCard[];
 }
 
+export interface TrickResolution {
+  readonly winnerSeat: Seat;
+  readonly winnerTeam: Team;
+  readonly trickValue: number;
+  readonly rawMoneyPoints: number;
+  readonly hadBull: boolean;
+  readonly hadBear: boolean;
+  readonly multiplier: 0 | 1 | 2;
+}
+
 export interface CompletedTrick extends ActiveTrick {
   readonly winner: Seat;
   readonly winnerTeam: Team;
@@ -141,6 +151,8 @@ export interface SanitizedGameState {
     readonly trumpSuit: TrumpSuit | null;
   } | null;
   readonly currentTrick: ActiveTrick | null;
+  readonly trickResolution: TrickResolution | null;
+  readonly lastCompletedTrick: CompletedTrick | null;
   readonly completedTricks: readonly CompletedTrick[];
   readonly legalCardIds: readonly string[];
   readonly capturedCardCounts: Readonly<Record<Team, number>>;

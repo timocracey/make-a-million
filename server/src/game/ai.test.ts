@@ -16,6 +16,7 @@ import {
   playCard,
   resolveNestAndTrump,
   startNextHand,
+  sweepCompletedTrick,
 } from './engine.js';
 import { Card, GameState, RankId, SEATS, Suit } from './types.js';
 
@@ -56,8 +57,14 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
 
         let actionGuard = 0;
         while (state.phase !== 'hand_over' && state.phase !== 'game_over') {
-          expect(actionGuard).toBeLessThan(250);
+          expect(actionGuard).toBeLessThan(300);
           actionGuard++;
+
+          if (state.trickResolution) {
+            expect(state.currentTrick?.plays).toHaveLength(4);
+            state = sweepCompletedTrick(state);
+            continue;
+          }
 
           const seat = state.currentTurn!;
           expect(seat).not.toBeNull();

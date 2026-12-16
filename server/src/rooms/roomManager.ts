@@ -10,6 +10,7 @@ import {
   playCard,
   resolveNestAndTrump,
   startNextHand,
+  sweepCompletedTrick,
 } from '../game/engine.js';
 import {
   ActiveTrick,
@@ -24,6 +25,7 @@ import {
   SEATS,
   Seat,
   Team,
+  TrickResolution,
   TrumpSuit,
 } from '../game/types.js';
 
@@ -84,6 +86,8 @@ export interface SanitizedGameState {
   readonly validBidBounds: BidBounds | null;
   readonly contract: GameState['contract'];
   readonly currentTrick: ActiveTrick | null;
+  readonly trickResolution: TrickResolution | null;
+  readonly lastCompletedTrick: CompletedTrick | null;
   readonly completedTricks: readonly CompletedTrick[];
   readonly legalCardIds: readonly string[];
   readonly capturedCardCounts: Readonly<Record<Team, number>>;
@@ -111,11 +115,14 @@ export interface InternalRoom {
   readonly seats: Record<Seat, SeatSlot>;
   game: GameState | null;
   botTimer: ReturnType<typeof setTimeout> | null;
+  sweepTimer: ReturnType<typeof setTimeout> | null;
   readonly rng: Rng;
 }
 
 export interface RoomManagerOptions {
   readonly botDelayMs?: number;
+  /** Pause in ms after the 4th card of a trick is played before sweeping (default 2200ms). */
+  readonly trickResolutionDelayMs?: number;
   readonly rng?: Rng;
   readonly onRoomUpdated?: (roomCode: string) => void;
 }
@@ -166,6 +173,8 @@ export function sanitizeGameStateForSeat(
     validBidBounds,
     contract: state.contract,
     currentTrick: state.currentTrick,
+    trickResolution: state.trickResolution,
+    lastCompletedTrick: state.lastCompletedTrick,
     completedTricks: state.completedTricks,
     legalCardIds,
     capturedCardCounts: {
@@ -186,11 +195,13 @@ export class RoomManager {
     { roomCode: string; playerToken: string }
   >();
   private readonly botDelayMs: number;
+  private readonly trickResolutionDelayMs: number;
   private readonly defaultRng: Rng;
   private readonly onRoomUpdated?: (roomCode: string) => void;
 
   constructor(options: RoomManagerOptions = {}) {
     this.botDelayMs = options.botDelayMs ?? 450;
+    this.trickResolutionDelayMs = options.trickResolutionDelayMs ?? 2200;
     this.defaultRng = options.rng ?? Math.random;
     this.onRoomUpdated = options.onRoomUpdated;
   }
@@ -312,6 +323,7 @@ export class RoomManager {
       seats,
       game: null,
       botTimer: null,
+      sweepTimer: null,
       rng: params.rng ?? this.defaultRng,
     };
 
@@ -363,6 +375,7 @@ export class RoomManager {
       seats,
       game: null,
       botTimer: null,
+      sweepTimer: null,
       rng: params.rng ?? this.defaultRng,
     };
 
@@ -673,7 +686,7 @@ export class RoomManager {
     const { seat } = this.requirePlayerInRoom(room, params.playerToken);
     room.game = playCard(room.game, seat, params.cardId);
     this.notifyUpdate(room.roomCode);
-    this.scheduleOrRunBotTurns(room);
+    this.advanceAutomation(room);
     return this.buildRoomView(room, params.playerToken);
   }
 
@@ -728,11 +741,16 @@ export class RoomManager {
         clearTimeout(room.botTimer);
         room.botTimer = null;
       }
+      if (room.sweepTimer) {
+        clearTimeout(room.sweepTimer);
+        room.sweepTimer = null;
+      }
     }
   }
 
   private isBotTurn(room: InternalRoom): boolean {
     if (!room.game || !room.game.currentTurn) return false;
+    if (room.game.trickResolution !== null) return false;
     if (
       room.game.phase !== 'bidding' &&
       room.game.phase !== 'nest_and_trump' &&
@@ -743,15 +761,68 @@ export class RoomManager {
     return room.seats[room.game.currentTurn].kind === 'bot';
   }
 
+  private advanceAutomation(room: InternalRoom): void {
+    if (room.game?.trickResolution) {
+      this.scheduleOrRunTrickSweep(room);
+      return;
+    }
+    this.scheduleOrRunBotTurns(room);
+  }
+
+  private scheduleOrRunTrickSweep(room: InternalRoom): void {
+    if (room.botTimer) {
+      clearTimeout(room.botTimer);
+      room.botTimer = null;
+    }
+    if (room.sweepTimer) {
+      clearTimeout(room.sweepTimer);
+      room.sweepTimer = null;
+    }
+
+    if (!room.game?.trickResolution) return;
+
+    if (this.trickResolutionDelayMs === 0) {
+      room.game = sweepCompletedTrick(room.game);
+      this.notifyUpdate(room.roomCode);
+      this.advanceAutomation(room);
+      return;
+    }
+
+    room.sweepTimer = setTimeout(() => {
+      room.sweepTimer = null;
+      if (!room.game?.trickResolution) return;
+      room.game = sweepCompletedTrick(room.game);
+      this.notifyUpdate(room.roomCode);
+      this.advanceAutomation(room);
+    }, this.trickResolutionDelayMs);
+  }
+
   private scheduleOrRunBotTurns(room: InternalRoom): void {
     if (room.botTimer) {
       clearTimeout(room.botTimer);
       room.botTimer = null;
     }
 
+    if (room.game?.trickResolution) {
+      this.scheduleOrRunTrickSweep(room);
+      return;
+    }
+
     if (this.botDelayMs === 0) {
       let guard = 0;
-      while (this.isBotTurn(room) && guard < 250) {
+      while (guard < 300) {
+        if (room.game?.trickResolution) {
+          if (this.trickResolutionDelayMs === 0) {
+            room.game = sweepCompletedTrick(room.game);
+            this.notifyUpdate(room.roomCode);
+            guard++;
+            continue;
+          }
+          // Pause for the configured trick-resolution delay before sweeping
+          this.scheduleOrRunTrickSweep(room);
+          return;
+        }
+        if (!this.isBotTurn(room)) break;
         const seat = room.game!.currentTurn!;
         room.game = applyAiTurn(room.game!, seat, room.rng);
         this.notifyUpdate(room.roomCode);
@@ -770,7 +841,7 @@ export class RoomManager {
       const seat = room.game!.currentTurn!;
       room.game = applyAiTurn(room.game!, seat, room.rng);
       this.notifyUpdate(room.roomCode);
-      this.scheduleOrRunBotTurns(room);
+      this.advanceAutomation(room);
     }, this.botDelayMs);
   }
 

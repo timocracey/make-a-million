@@ -21,6 +21,7 @@ import {
   resolveNestAndTrump,
   shuffleDeck,
   startNextHand,
+  sweepCompletedTrick,
 } from './engine.js';
 import {
   Card,
@@ -478,11 +479,20 @@ describe('Full 13-Trick Hand Scoring (Nest Money, Bull 2x, Bear $0, Set Penalty)
       'red',
     );
 
-    // Play 13 tricks (first legal card each turn):
-    // North wins tricks 1..12 with Red/Tiger (including Red-$30k..$5k + Yellow/Black/Green Money).
-    // On trick 13 North is left holding Bull and leads it, then East/South/West play their last cards;
-    // Bull doubles trick 13's Money cards!
+    // Play 13 tricks (first legal card each turn), sweeping after each 4-card trick resolution:
     while (state.phase === 'playing') {
+      if (state.trickResolution) {
+        expect(state.currentTrick?.plays).toHaveLength(4);
+        expect(state.currentTurn).toBeNull();
+        // Card plays must be blocked during trick resolution pause
+        expect(() =>
+          playCard(state, 'north', state.hands.north[0]?.id ?? 'red-1'),
+        ).toThrow(GameError);
+        state = sweepCompletedTrick(state);
+        expect(state.lastCompletedTrick).not.toBeNull();
+        expect(state.lastCompletedTrick!.plays).toHaveLength(4);
+        continue;
+      }
       const seat = state.currentTurn!;
       const legal = getLegalCards(state, seat);
       state = playCard(state, seat, legal[0].id);
@@ -520,6 +530,10 @@ describe('Full 13-Trick Hand Scoring (Nest Money, Bull 2x, Bear $0, Set Penalty)
     );
 
     while (state.phase === 'playing') {
+      if (state.trickResolution) {
+        state = sweepCompletedTrick(state);
+        continue;
+      }
       const seat = state.currentTurn!;
       const legal = getLegalCards(state, seat);
       state = playCard(state, seat, legal[0].id);

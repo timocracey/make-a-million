@@ -12,6 +12,7 @@ interface BanknoteCardProps {
   dimmed?: boolean;
   selected?: boolean;
   selectedLabel?: string;
+  winning?: boolean;
   animatePlay?: boolean;
   onClick?: () => void;
 }
@@ -128,6 +129,7 @@ export function BanknoteCard({
   dimmed = false,
   selected = false,
   selectedLabel = 'NEST',
+  winning = false,
   animatePlay = false,
   onClick,
 }: BanknoteCardProps) {
@@ -136,6 +138,9 @@ export function BanknoteCard({
   const stateClasses = [
     SIZE_CLASSES[size],
     animatePlay ? 'animate-card-play' : '',
+    winning
+      ? 'ring-4 ring-amber-300 shadow-[0_0_28px_rgba(251,191,36,0.85)] scale-[1.06] z-20'
+      : '',
     selected
       ? '-translate-y-4 ring-3 ring-amber-300 shadow-[0_14px_30px_rgba(251,191,36,0.45)] z-20'
       : '',
@@ -144,7 +149,9 @@ export function BanknoteCard({
       : '',
     dimmed
       ? 'opacity-40 saturate-50 cursor-not-allowed brightness-75'
-      : 'shadow-[0_6px_16px_rgba(0,0,0,0.45)]',
+      : !winning
+        ? 'shadow-[0_6px_16px_rgba(0,0,0,0.45)]'
+        : '',
     interactive && !playable ? 'cursor-pointer' : '',
   ]
     .filter(Boolean)
@@ -229,6 +236,14 @@ export function BanknoteCard({
           </div>
         )}
 
+        {winning && !selected && (
+          <div className="absolute bottom-1.5 inset-x-0 z-20 flex justify-center">
+            <span className="rounded-full bg-amber-300 px-2 py-0.5 text-[8px] font-black tracking-widest text-emerald-950 shadow">
+              WINNER
+            </span>
+          </div>
+        )}
+
         <div className="relative z-10 flex items-start justify-between leading-none gap-0.5">
           <span className="font-banknote text-[10px] sm:text-[11px] font-extrabold tracking-tight">
             {specialMeta.title}
@@ -282,6 +297,14 @@ export function BanknoteCard({
         <div className="absolute top-2 inset-x-0 z-20 flex justify-center">
           <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[9px] font-black tracking-widest text-emerald-950 shadow">
             {selectedLabel}
+          </span>
+        </div>
+      )}
+
+      {winning && !selected && (
+        <div className="absolute bottom-1.5 inset-x-0 z-20 flex justify-center">
+          <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[8px] font-black tracking-widest text-emerald-950 shadow">
+            WINNER
           </span>
         </div>
       )}

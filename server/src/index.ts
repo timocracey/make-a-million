@@ -11,6 +11,9 @@ import {
 const PORT = Number(process.env.PORT) || 3001;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 const BOT_DELAY_MS = Number(process.env.BOT_DELAY_MS ?? 450);
+const TRICK_RESOLUTION_DELAY_MS = Number(
+  process.env.TRICK_RESOLUTION_DELAY_MS ?? 2200,
+);
 
 const app = express();
 app.use(cors({ origin: CLIENT_ORIGIN }));
@@ -30,6 +33,7 @@ const io = new Server(httpServer, {
 
 const roomManager = new RoomManager({
   botDelayMs: BOT_DELAY_MS,
+  trickResolutionDelayMs: TRICK_RESOLUTION_DELAY_MS,
   onRoomUpdated: (roomCode) => {
     broadcastRoomViews(io, roomManager, roomCode);
   },

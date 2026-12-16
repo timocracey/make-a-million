@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bot, Crown, Sparkles, User, WifiOff } from 'lucide-react';
 import {
+  Bot,
+  Crown,
+  History,
+  Sparkles,
+  Trophy,
+  User,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import {
+  formatMoney,
   formatSeatLabel,
   formatShortMoney,
   formatTrumpLabel,
@@ -13,6 +23,7 @@ import {
   type RoomView,
   type SanitizedGameState,
   type Seat,
+  type TrickResolution,
   type TrumpSuit,
 } from '../types/game.ts';
 import { BanknoteCard, CardBack } from './BanknoteCard.tsx';
@@ -37,6 +48,22 @@ interface GameTableProps {
   onOpenRules: () => void;
 }
 
+function formatTrickResolutionHeadline(
+  winnerName: string,
+  res: TrickResolution,
+): string {
+  if (res.hadBear) {
+    return `${winnerName} wins $0 (Bear!)`;
+  }
+  if (res.hadBull) {
+    return `${winnerName} wins +${formatMoney(res.trickValue)} (2× Bull!)`;
+  }
+  if (res.trickValue > 0) {
+    return `${winnerName} wins +${formatMoney(res.trickValue)}`;
+  }
+  return `${winnerName} wins $0`;
+}
+
 export function GameTable({
   room,
   game,
@@ -54,6 +81,8 @@ export function GameTable({
 
   const [selectedBuryIds, setSelectedBuryIds] = useState<string[]>([]);
   const [selectedTrump, setSelectedTrump] = useState<TrumpSuit | null>(null);
+  const [lastTrickPinned, setLastTrickPinned] = useState(false);
+  const [lastTrickHovered, setLastTrickHovered] = useState(false);
 
   useEffect(() => {
     if (game.phase !== 'nest_and_trump') {
@@ -62,7 +91,16 @@ export function GameTable({
     }
   }, [game.phase, game.handNumber]);
 
-  const isMyTurn = game.currentTurn === mySeat;
+  useEffect(() => {
+    if (!game.lastCompletedTrick) {
+      setLastTrickPinned(false);
+      setLastTrickHovered(false);
+    }
+  }, [game.lastCompletedTrick]);
+
+  const trickResolution = game.trickResolution;
+  const isResolvingTrick = trickResolution !== null;
+  const isMyTurn = !isResolvingTrick && game.currentTurn === mySeat;
   const isMyNestPhase =
     game.phase === 'nest_and_trump' && game.contract?.declarer === mySeat;
 
@@ -88,7 +126,6 @@ export function GameTable({
       if (prev.length < 3) {
         return [...prev, cardId];
       }
-      // Replace oldest selection for smooth UX
       return [prev[1], prev[2], cardId];
     });
   };
@@ -121,9 +158,17 @@ export function GameTable({
   }, [game.currentTrick]);
 
   const lastCompletedTrick =
-    game.completedTricks.length > 0
+    game.lastCompletedTrick ??
+    (game.completedTricks.length > 0
       ? game.completedTricks[game.completedTricks.length - 1]
-      : null;
+      : null);
+
+  const showLastTrickPopover = Boolean(
+    lastCompletedTrick && (lastTrickPinned || lastTrickHovered),
+  );
+
+  const getDisplayName = (seat: Seat) =>
+    room.seats[seat]?.name || formatSeatLabel(seat);
 
   const renderSeatBadge = (
     seat: Seat,
@@ -131,13 +176,14 @@ export function GameTable({
   ) => {
     const info: PublicSeatInfo = room.seats[seat];
     const team = getTeam(seat);
-    const isActive = game.currentTurn === seat;
+    const isActive = !isResolvingTrick && game.currentTurn === seat;
+    const isTrickWinnerNow = trickResolution?.winnerSeat === seat;
     const isDealer = game.dealer === seat;
     const isDeclarer = game.contract?.declarer === seat;
     const cardCount = game.handCounts[seat];
     const bidInfo = game.phase === 'bidding' ? latestBidBySeat[seat] : undefined;
     const isPartner = position === 'top';
-    const displayName = info.name || formatSeatLabel(seat);
+    const displayName = getDisplayName(seat);
 
     return (
       <div
@@ -165,9 +211,11 @@ export function GameTable({
 
         <div
           className={`flex items-center gap-2 rounded-2xl border px-3 py-1.5 shadow-lg backdrop-blur-md transition-all ${
-            isActive
-              ? 'border-amber-300 bg-amber-400/20 ring-2 ring-amber-300/60 shadow-[0_0_24px_rgba(251,191,36,0.35)]'
-              : 'border-amber-400/25 bg-[#062015]/90'
+            isTrickWinnerNow
+              ? 'border-amber-300 bg-amber-400/30 ring-2 ring-amber-300 shadow-[0_0_28px_rgba(251,191,36,0.55)] scale-[1.03]'
+              : isActive
+                ? 'border-amber-300 bg-amber-400/20 ring-2 ring-amber-300/60 shadow-[0_0_24px_rgba(251,191,36,0.35)]'
+                : 'border-amber-400/25 bg-[#062015]/90'
           }`}
         >
           <div
@@ -258,10 +306,19 @@ export function GameTable({
 
   const renderTrickSlot = (seat: Seat, positionLabel: string) => {
     const played = trickPlayBySeat[seat];
+    const isWinningCard = Boolean(
+      trickResolution && played && played.seat === trickResolution.winnerSeat,
+    );
+
     return (
       <div className="flex flex-col items-center justify-center">
         {played ? (
-          <BanknoteCard card={played.card} size="md" animatePlay />
+          <BanknoteCard
+            card={played.card}
+            size="md"
+            winning={isWinningCard}
+            animatePlay
+          />
         ) : (
           <div className="w-[82px] h-[120px] sm:w-[90px] sm:h-[132px] rounded-xl border border-dashed border-amber-300/20 bg-emerald-950/25 flex items-center justify-center">
             <span className="text-[10px] uppercase tracking-widest text-amber-200/25 font-semibold">
@@ -274,8 +331,7 @@ export function GameTable({
   };
 
   const declarerName = game.contract
-    ? room.seats[game.contract.declarer]?.name ||
-      formatSeatLabel(game.contract.declarer)
+    ? getDisplayName(game.contract.declarer)
     : '';
   const trump = game.contract?.trumpSuit ?? null;
 
@@ -288,7 +344,109 @@ export function GameTable({
         onLeaveRoom={onLeaveRoom}
       />
 
-      <main className="flex-1 flex flex-col justify-between max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 gap-3">
+      <main className="relative flex-1 flex flex-col justify-between max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 gap-3">
+        {/* Corner "Last Trick" Viewer Button + Hover/Click Popover */}
+        {lastCompletedTrick && (
+          <div
+            className="absolute top-3 right-3 sm:top-4 sm:right-6 z-40"
+            onMouseEnter={() => setLastTrickHovered(true)}
+            onMouseLeave={() => setLastTrickHovered(false)}
+          >
+            <button
+              type="button"
+              onClick={() => setLastTrickPinned((prev) => !prev)}
+              aria-expanded={showLastTrickPopover}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-lg backdrop-blur-md transition cursor-pointer ${
+                showLastTrickPopover
+                  ? 'border-amber-300 bg-amber-400/25 text-amber-100'
+                  : 'border-amber-400/35 bg-[#062015]/90 text-amber-200 hover:bg-emerald-900/90'
+              }`}
+            >
+              <History className="w-3.5 h-3.5 text-amber-300" />
+              <span>Last Trick</span>
+              <span className="font-ledger text-[10px] rounded bg-amber-400/20 px-1.5 py-0.5 text-amber-200">
+                #{lastCompletedTrick.trickNumber}
+              </span>
+            </button>
+
+            {showLastTrickPopover && (
+              <div className="absolute right-0 mt-2 w-[310px] sm:w-[356px] rounded-2xl border-2 border-amber-400/50 bg-[#062015]/96 p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.8)] backdrop-blur-md">
+                <div className="flex items-start justify-between gap-2 mb-3 pb-2 border-b border-amber-400/20">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-amber-300/80">
+                      Trick #{lastCompletedTrick.trickNumber} Review
+                    </p>
+                    <p className="text-xs sm:text-sm font-bold text-amber-100 mt-0.5">
+                      {getDisplayName(lastCompletedTrick.winner)} (
+                      {lastCompletedTrick.winnerTeam}){' '}
+                      {lastCompletedTrick.hadBear ? (
+                        <span className="text-rose-300 font-ledger">
+                          $0 (Bear!)
+                        </span>
+                      ) : lastCompletedTrick.hadBull ? (
+                        <span className="text-amber-300 font-ledger">
+                          +{formatMoney(lastCompletedTrick.cardPoints)} (2×
+                          Bull!)
+                        </span>
+                      ) : lastCompletedTrick.cardPoints > 0 ? (
+                        <span className="text-emerald-300 font-ledger">
+                          +{formatMoney(lastCompletedTrick.cardPoints)}
+                        </span>
+                      ) : (
+                        <span className="text-emerald-200/70 font-ledger">
+                          $0
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  {lastTrickPinned && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLastTrickPinned(false);
+                        setLastTrickHovered(false);
+                      }}
+                      aria-label="Close last trick preview"
+                      className="rounded-lg p-1 text-amber-200/70 hover:text-amber-100 hover:bg-emerald-900/70 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-4 gap-2">
+                  {lastCompletedTrick.plays.map((play) => {
+                    const won = play.seat === lastCompletedTrick.winner;
+                    return (
+                      <div
+                        key={play.card.id}
+                        className="flex flex-col items-center gap-1"
+                      >
+                        <BanknoteCard
+                          card={play.card}
+                          size="sm"
+                          winning={won}
+                        />
+                        <span
+                          className={`text-[10px] font-semibold truncate max-w-[74px] text-center ${
+                            won ? 'text-amber-300' : 'text-emerald-100/80'
+                          }`}
+                        >
+                          {getDisplayName(play.seat)}
+                        </span>
+                        <span className="text-[9px] uppercase tracking-wider text-emerald-200/55">
+                          {formatSeatLabel(play.seat).slice(0, 1)}
+                          {play.seat === mySeat ? ' (You)' : ''}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* TOP SEAT (Partner) */}
         <div className="flex justify-center">
           {renderSeatBadge(layout.top, 'top')}
@@ -300,7 +458,7 @@ export function GameTable({
             {renderSeatBadge(layout.left, 'left')}
           </div>
 
-          <div className="relative mx-auto w-full max-w-lg rounded-[36px] border-2 border-amber-400/25 bg-emerald-950/35 shadow-[inset_0_0_50px_rgba(0,0,0,0.4)] px-4 py-5 min-h-[290px] sm:min-h-[330px] flex flex-col items-center justify-center">
+          <div className="relative mx-auto w-full max-w-lg rounded-[36px] border-2 border-amber-400/25 bg-emerald-950/35 shadow-[inset_0_0_50px_rgba(0,0,0,0.4)] px-4 py-5 min-h-[300px] sm:min-h-[340px] flex flex-col items-center justify-center">
             <span className="pointer-events-none absolute inset-0 flex items-center justify-center font-banknote text-3xl sm:text-4xl font-bold text-amber-200/[0.05] select-none tracking-widest uppercase">
               $1,000,000
             </span>
@@ -332,9 +490,7 @@ export function GameTable({
                   game.bidding.highestBidder ? (
                     <p className="font-ledger text-sm font-bold text-amber-200 mt-0.5">
                       High Bid: {formatShortMoney(game.bidding.highestBid)} (
-                      {room.seats[game.bidding.highestBidder]?.name ||
-                        formatSeatLabel(game.bidding.highestBidder)}
-                      )
+                      {getDisplayName(game.bidding.highestBidder)})
                     </p>
                   ) : (
                     <p className="text-xs text-emerald-100/80 mt-0.5">
@@ -372,7 +528,8 @@ export function GameTable({
               game.phase === 'hand_over' ||
               game.phase === 'game_over') && (
               <div className="relative z-10 w-full flex flex-col items-center">
-                <div className="grid grid-cols-3 grid-rows-3 items-center justify-items-center gap-1.5 sm:gap-2">
+                {/* 4-direction trick diamond */}
+                <div className="relative grid grid-cols-3 grid-rows-3 items-center justify-items-center gap-1.5 sm:gap-2">
                   <div className="col-start-2 row-start-1">
                     {renderTrickSlot(layout.top, formatSeatLabel(layout.top))}
                   </div>
@@ -405,16 +562,50 @@ export function GameTable({
                   <div className="col-start-2 row-start-3">
                     {renderTrickSlot(layout.bottom, 'You')}
                   </div>
+
+                  {/* Crisp Center Trick-Resolution Banner during the 2.2s pause */}
+                  {trickResolution && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+                    >
+                      <div
+                        className={`animate-card-play inline-flex items-center gap-2 rounded-2xl border-2 px-4 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.85)] backdrop-blur-md text-xs sm:text-sm font-extrabold tracking-wide ${
+                          trickResolution.hadBear
+                            ? 'border-rose-400 bg-rose-950/95 text-rose-100'
+                            : trickResolution.hadBull
+                              ? 'border-amber-300 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 text-emerald-950'
+                              : 'border-amber-300/85 bg-[#062216]/95 text-amber-100'
+                        }`}
+                      >
+                        <Trophy
+                          className={`w-4 h-4 shrink-0 ${
+                            trickResolution.hadBear
+                              ? 'text-rose-300'
+                              : trickResolution.hadBull
+                                ? 'text-emerald-950'
+                                : 'text-amber-300'
+                          }`}
+                        />
+                        <span className="font-ledger whitespace-nowrap">
+                          {formatTrickResolutionHeadline(
+                            getDisplayName(trickResolution.winnerSeat),
+                            trickResolution,
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {/* Last Trick Winner Pill (with Bull 2x / Bear $0 indicator!) */}
-                {lastCompletedTrick && (
+                {/* Compact Last Trick summary strip below diamond */}
+                {lastCompletedTrick && !trickResolution && (
                   <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-amber-400/25 bg-[#062015]/85 px-3 py-1 text-[11px] text-emerald-100/80">
                     <span>
                       Last trick (#{lastCompletedTrick.trickNumber}) won by{' '}
                       <span className="font-semibold text-amber-200">
-                        {room.seats[lastCompletedTrick.winner]?.name ||
-                          formatSeatLabel(lastCompletedTrick.winner)}
+                        {getDisplayName(lastCompletedTrick.winner)}
                       </span>{' '}
                       ({lastCompletedTrick.winnerTeam})
                     </span>
@@ -475,21 +666,24 @@ export function GameTable({
               {renderSeatBadge(layout.bottom, 'bottom')}
               <div
                 className={`rounded-2xl border px-4 py-2 text-xs sm:text-sm font-semibold shadow-md ${
-                  isMyTurn
-                    ? 'border-amber-300 bg-amber-400/20 text-amber-100'
-                    : 'border-amber-400/20 bg-[#062015]/85 text-emerald-100/80'
+                  isResolvingTrick
+                    ? 'border-amber-300/60 bg-amber-400/15 text-amber-200'
+                    : isMyTurn
+                      ? 'border-amber-300 bg-amber-400/20 text-amber-100'
+                      : 'border-amber-400/20 bg-[#062015]/85 text-emerald-100/80'
                 }`}
               >
-                {isMyTurn
-                  ? game.currentTrick && game.currentTrick.plays.length === 0
-                    ? 'Your Turn — Lead any legal card (Bull/Bear cannot lead unless forced)'
-                    : 'Your Turn — Play a highlighted legal card'
-                  : `Waiting for ${
-                      game.currentTurn
-                        ? room.seats[game.currentTurn]?.name ||
-                          formatSeatLabel(game.currentTurn)
-                        : '...'
-                    }...`}
+                {isResolvingTrick && trickResolution
+                  ? `Trick resolved — sweeping cards to ${getDisplayName(trickResolution.winnerSeat)}...`
+                  : isMyTurn
+                    ? game.currentTrick && game.currentTrick.plays.length === 0
+                      ? 'Your Turn — Lead any legal card (Bull/Bear cannot lead unless forced)'
+                      : 'Your Turn — Play a highlighted legal card'
+                    : `Waiting for ${
+                        game.currentTurn
+                          ? getDisplayName(game.currentTurn)
+                          : '...'
+                      }...`}
               </div>
             </div>
           )}
@@ -509,9 +703,15 @@ export function GameTable({
               const isSelectedForNest =
                 isMyNestPhase && selectedBuryIds.includes(card.id);
               const isLegalPlay =
-                game.phase === 'playing' && isMyTurn && legalSet.has(card.id);
+                game.phase === 'playing' &&
+                !isResolvingTrick &&
+                isMyTurn &&
+                legalSet.has(card.id);
               const isDimmed =
-                game.phase === 'playing' && isMyTurn && !legalSet.has(card.id);
+                game.phase === 'playing' &&
+                !isResolvingTrick &&
+                isMyTurn &&
+                !legalSet.has(card.id);
 
               const handleClick = isMyNestPhase
                 ? () => handleToggleBuryCard(card.id)
