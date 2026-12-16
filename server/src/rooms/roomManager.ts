@@ -22,6 +22,7 @@ import {
   GameState,
   HandScoreSummary,
   Rng,
+  RoundRecord,
   SEATS,
   Seat,
   Team,
@@ -94,6 +95,7 @@ export interface SanitizedGameState {
   readonly scores: Readonly<Record<Team, number>>;
   readonly lastHandSummary: HandScoreSummary | null;
   readonly handHistory: readonly HandScoreSummary[];
+  readonly roundHistory: readonly RoundRecord[];
   readonly winner: Team | null;
 }
 
@@ -184,6 +186,7 @@ export function sanitizeGameStateForSeat(
     scores: state.scores,
     lastHandSummary: state.lastHandSummary,
     handHistory: state.handHistory,
+    roundHistory: state.roundHistory,
     winner: state.winner,
   };
 }

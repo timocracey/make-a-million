@@ -89,6 +89,10 @@ describe('RoomManager — solo play, private rooms, seat switching, hidden hands
 
     expect(view.game!.completedTricks).toHaveLength(13);
     expect(view.game!.lastHandSummary).not.toBeNull();
+    expect(view.game!.roundHistory).toHaveLength(1);
+    expect(view.game!.roundHistory[0].roundNumber).toBe(1);
+    expect(view.game!.roundHistory[0].nsCumulative).toBe(view.game!.scores.NS);
+    expect(view.game!.roundHistory[0].ewCumulative).toBe(view.game!.scores.EW);
   });
 
   it('supports private 4-letter rooms, mixed humans + bots, and seat switching in lobby', () => {

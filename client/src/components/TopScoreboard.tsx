@@ -1,4 +1,4 @@
-import { BookOpen, LogOut, Trophy } from 'lucide-react';
+import { BookOpen, LogOut, ScrollText, Trophy } from 'lucide-react';
 import {
   formatMoney,
   formatShortMoney,
@@ -12,6 +12,7 @@ import {
 interface TopScoreboardProps {
   room: RoomView;
   game: SanitizedGameState;
+  onOpenLedger: () => void;
   onOpenRules: () => void;
   onLeaveRoom: () => void;
 }
@@ -19,6 +20,7 @@ interface TopScoreboardProps {
 export function TopScoreboard({
   room,
   game,
+  onOpenLedger,
   onOpenRules,
   onLeaveRoom,
 }: TopScoreboardProps) {
@@ -149,6 +151,20 @@ export function TopScoreboard({
               Bidding Open
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={onOpenLedger}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-400/12 px-2.5 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/20 transition cursor-pointer"
+          >
+            <ScrollText className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Score Ledger</span>
+            {game.roundHistory.length > 0 && (
+              <span className="rounded bg-amber-400/25 px-1.5 py-[1px] font-ledger text-[10px] font-bold text-amber-200">
+                {game.roundHistory.length}
+              </span>
+            )}
+          </button>
 
           <button
             type="button"

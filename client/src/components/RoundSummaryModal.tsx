@@ -5,13 +5,16 @@ import {
   formatTrumpLabel,
   type HandScoreSummary,
   type PublicSeatInfo,
+  type RoundRecord,
   type Seat,
   type Team,
 } from '../types/game.ts';
 import { BanknoteCard } from './BanknoteCard.tsx';
+import { ScoreLedgerTable } from './ScoreLedgerModal.tsx';
 
 interface RoundSummaryModalProps {
   summary: HandScoreSummary;
+  roundHistory: readonly RoundRecord[];
   winner: Team | null;
   seats: Readonly<Record<Seat, PublicSeatInfo>>;
   isBusy: boolean;
@@ -21,6 +24,7 @@ interface RoundSummaryModalProps {
 
 export function RoundSummaryModal({
   summary,
+  roundHistory,
   winner,
   seats,
   isBusy,
@@ -35,7 +39,7 @@ export function RoundSummaryModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="w-full max-w-2xl rounded-3xl border-2 border-amber-400/50 bg-[#072418] shadow-[0_30px_80px_rgba(0,0,0,0.85)] overflow-hidden my-auto">
+      <div className="w-full max-w-3xl rounded-3xl border-2 border-amber-400/50 bg-[#072418] shadow-[0_30px_80px_rgba(0,0,0,0.85)] overflow-hidden my-auto">
         {/* Header Banner */}
         <div
           className={`px-6 py-5 border-b border-amber-400/25 ${
@@ -190,6 +194,17 @@ export function RoundSummaryModal({
               ))}
             </div>
           </div>
+
+          {/* Compact Round-by-Round Ledger */}
+          {roundHistory.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-300/90">
+                Match Score Ledger ({roundHistory.length}{' '}
+                {roundHistory.length === 1 ? 'Round' : 'Rounds'})
+              </p>
+              <ScoreLedgerTable rounds={roundHistory} compact />
+            </div>
+          )}
 
           {/* Action Footer */}
           <div className="flex flex-wrap items-center justify-end gap-3 pt-1">

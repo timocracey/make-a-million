@@ -15,6 +15,7 @@ import {
   HandScoreSummary,
   PlayedCard,
   Rng,
+  RoundRecord,
   SEATS,
   Seat,
   Team,
@@ -221,6 +222,7 @@ export function createGame(options: CreateGameOptions = {}): GameState {
     scores: { NS: 0, EW: 0 },
     lastHandSummary: null,
     handHistory: [],
+    roundHistory: [],
     winner: null,
   };
 }
@@ -944,6 +946,21 @@ function scoreCompletedHand(state: GameState): GameState {
     },
   };
 
+  const roundRecord: RoundRecord = {
+    roundNumber: state.handNumber,
+    declarerTeam: declaringTeam,
+    declarerSeat: contract.declarer,
+    trumpSuit: contract.trumpSuit!,
+    bidAmount: contract.bidAmount,
+    nsCaptured: earnedByTeam.NS,
+    ewCaptured: earnedByTeam.EW,
+    contractMade: madeBid,
+    nsRoundDelta: deltaByTeam.NS,
+    ewRoundDelta: deltaByTeam.EW,
+    nsCumulative: newScores.NS,
+    ewCumulative: newScores.EW,
+  };
+
   const winner = determineGameWinner(
     newScores,
     state.config.winningScore,
@@ -956,6 +973,7 @@ function scoreCompletedHand(state: GameState): GameState {
     scores: newScores,
     lastHandSummary: summary,
     handHistory: [...state.handHistory, summary],
+    roundHistory: [...state.roundHistory, roundRecord],
     winner,
   };
 }

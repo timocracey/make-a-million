@@ -555,4 +555,157 @@ describe('Full 13-Trick Hand Scoring (Nest Money, Bull 2x, Bear $0, Set Penalty)
     expect(hand2.hands.north).toHaveLength(13);
     expect(hand2.nest).toHaveLength(3);
   });
+
+  it('tracks exact roundHistory deltas and cumulative totals across 4+ consecutive hands (made bids and sets)', () => {
+    // Helper to play out all 13 tricks deterministically (first legal card each turn)
+    function playFullHand(initialState: GameState): GameState {
+      let s = initialState;
+      while (s.phase === 'playing') {
+        if (s.trickResolution) {
+          s = sweepCompletedTrick(s);
+          continue;
+        }
+        const seat = s.currentTurn!;
+        const legal = getLegalCards(s, seat);
+        s = playCard(s, seat, legal[0].id);
+      }
+      return s;
+    }
+
+    // Round 1 (Dealer: West -> North bids first):
+    // North (NS) bids $250,000, buries Bear + Red-1 + Red-2 ($0 Nest), names Red trump -> NS MAKES bid!
+    let state = createGame({
+      dealer: 'west',
+      deckOverride: buildCleanColorDeck(),
+    });
+    state = placeBid(state, 'north', 250_000);
+    state = passBid(state, 'east');
+    state = passBid(state, 'south');
+    state = passBid(state, 'west');
+    state = resolveNestAndTrump(
+      state,
+      'north',
+      ['bear', 'red-1', 'red-2'],
+      'red',
+    );
+    state = playFullHand(state);
+
+    expect(state.phase).toBe('hand_over');
+    expect(state.roundHistory).toHaveLength(1);
+    const r1 = state.roundHistory[0];
+    expect(r1.roundNumber).toBe(1);
+    expect(r1.declarerTeam).toBe('NS');
+    expect(r1.declarerSeat).toBe('north');
+    expect(r1.trumpSuit).toBe('red');
+    expect(r1.bidAmount).toBe(250_000);
+    expect(r1.contractMade).toBe(true);
+    expect(r1.nsCaptured).toBeGreaterThanOrEqual(250_000);
+    expect(r1.nsRoundDelta).toBe(r1.nsCaptured);
+    expect(r1.ewRoundDelta).toBe(r1.ewCaptured);
+    expect(r1.nsCumulative).toBe(r1.nsRoundDelta);
+    expect(r1.ewCumulative).toBe(r1.ewRoundDelta);
+
+    // Round 2 (Dealer: North -> East bids first):
+    // East (EW) bids $350,000, names Red (North's suit!) as trump -> EW GETS SET!
+    state = startNextHand(state, createSeededRng(2), buildCleanColorDeck());
+    state = placeBid(state, 'east', 350_000);
+    state = passBid(state, 'south');
+    state = passBid(state, 'west');
+    state = passBid(state, 'north');
+    state = resolveNestAndTrump(
+      state,
+      'east',
+      ['yellow-1', 'yellow-2', 'yellow-3'],
+      'red',
+    );
+    state = playFullHand(state);
+
+    expect(state.phase).toBe('hand_over');
+    expect(state.roundHistory).toHaveLength(2);
+    const r2 = state.roundHistory[1];
+    expect(r2.roundNumber).toBe(2);
+    expect(r2.declarerTeam).toBe('EW');
+    expect(r2.declarerSeat).toBe('east');
+    expect(r2.trumpSuit).toBe('red');
+    expect(r2.bidAmount).toBe(350_000);
+    expect(r2.contractMade).toBe(false);
+    expect(r2.ewRoundDelta).toBe(-350_000);
+    expect(r2.nsRoundDelta).toBe(r2.nsCaptured);
+    expect(r2.nsCumulative).toBe(r1.nsCumulative + r2.nsRoundDelta);
+    expect(r2.ewCumulative).toBe(r1.ewCumulative - 350_000);
+
+    // Round 3 (Dealer: East -> South bids first):
+    // South (NS) bids $350,000, names Yellow (East's suit!) as trump -> NS GETS SET!
+    state = startNextHand(state, createSeededRng(3), buildCleanColorDeck());
+    state = placeBid(state, 'south', 350_000);
+    state = passBid(state, 'west');
+    state = passBid(state, 'north');
+    state = passBid(state, 'east');
+    state = resolveNestAndTrump(
+      state,
+      'south',
+      ['black-1', 'black-2', 'black-3'],
+      'yellow',
+    );
+    state = playFullHand(state);
+
+    expect(state.phase).toBe('hand_over');
+    expect(state.roundHistory).toHaveLength(3);
+    const r3 = state.roundHistory[2];
+    expect(r3.roundNumber).toBe(3);
+    expect(r3.declarerTeam).toBe('NS');
+    expect(r3.declarerSeat).toBe('south');
+    expect(r3.trumpSuit).toBe('yellow');
+    expect(r3.bidAmount).toBe(350_000);
+    expect(r3.contractMade).toBe(false);
+    expect(r3.nsRoundDelta).toBe(-350_000);
+    expect(r3.ewRoundDelta).toBe(r3.ewCaptured);
+    expect(r3.nsCumulative).toBe(r2.nsCumulative - 350_000);
+    expect(r3.ewCumulative).toBe(r2.ewCumulative + r3.ewRoundDelta);
+
+    // Round 4 (Dealer: South -> West bids first):
+    // West (EW) bids $200,000, buries Bear + Green-40k + Green-1 ($40k Nest), names Green trump -> EW MAKES bid!
+    state = startNextHand(state, createSeededRng(4), buildCleanColorDeck());
+    state = placeBid(state, 'west', 200_000);
+    state = passBid(state, 'north');
+    state = passBid(state, 'east');
+    state = passBid(state, 'south');
+    state = resolveNestAndTrump(
+      state,
+      'west',
+      ['bear', 'green-40k', 'green-1'],
+      'green',
+    );
+    state = playFullHand(state);
+
+    expect(state.roundHistory).toHaveLength(4);
+    const r4 = state.roundHistory[3];
+    expect(r4.roundNumber).toBe(4);
+    expect(r4.declarerTeam).toBe('EW');
+    expect(r4.declarerSeat).toBe('west');
+    expect(r4.trumpSuit).toBe('green');
+    expect(r4.bidAmount).toBe(200_000);
+    expect(r4.contractMade).toBe(true);
+    expect(r4.ewCaptured).toBeGreaterThanOrEqual(200_000);
+    expect(r4.ewRoundDelta).toBe(r4.ewCaptured);
+    expect(r4.nsRoundDelta).toBe(r4.nsCaptured);
+    expect(r4.nsCumulative).toBe(r3.nsCumulative + r4.nsRoundDelta);
+    expect(r4.ewCumulative).toBe(r3.ewCumulative + r4.ewRoundDelta);
+
+    // Final invariant: sum of all round deltas === cumulative totals === state.scores
+    const totalNsDelta = state.roundHistory.reduce(
+      (sum, r) => sum + r.nsRoundDelta,
+      0,
+    );
+    const totalEwDelta = state.roundHistory.reduce(
+      (sum, r) => sum + r.ewRoundDelta,
+      0,
+    );
+    expect(totalNsDelta).toBe(r4.nsCumulative);
+    expect(totalEwDelta).toBe(r4.ewCumulative);
+    expect(state.scores).toEqual({
+      NS: r4.nsCumulative,
+      EW: r4.ewCumulative,
+    });
+  });
 });

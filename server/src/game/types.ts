@@ -119,6 +119,21 @@ export interface TeamHandBreakdown {
   readonly cumulativeScoreAfter: number;
 }
 
+export interface RoundRecord {
+  readonly roundNumber: number;
+  readonly declarerTeam: Team;
+  readonly declarerSeat: Seat;
+  readonly trumpSuit: TrumpSuit;
+  readonly bidAmount: number;
+  readonly nsCaptured: number;
+  readonly ewCaptured: number;
+  readonly contractMade: boolean;
+  readonly nsRoundDelta: number;
+  readonly ewRoundDelta: number;
+  readonly nsCumulative: number;
+  readonly ewCumulative: number;
+}
+
 export interface HandScoreSummary {
   readonly handNumber: number;
   readonly dealer: Seat;
@@ -171,6 +186,7 @@ export interface GameState {
   readonly scores: Readonly<Record<Team, number>>;
   readonly lastHandSummary: HandScoreSummary | null;
   readonly handHistory: readonly HandScoreSummary[];
+  readonly roundHistory: readonly RoundRecord[];
   readonly winner: Team | null;
 }
 

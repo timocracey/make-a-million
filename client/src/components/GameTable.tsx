@@ -30,6 +30,7 @@ import { BanknoteCard, CardBack } from './BanknoteCard.tsx';
 import { BiddingBar } from './BiddingBar.tsx';
 import { KittyTrumpBar } from './KittyTrumpBar.tsx';
 import { RoundSummaryModal } from './RoundSummaryModal.tsx';
+import { ScoreLedgerModal } from './ScoreLedgerModal.tsx';
 import { TopScoreboard } from './TopScoreboard.tsx';
 
 interface GameTableProps {
@@ -83,6 +84,7 @@ export function GameTable({
   const [selectedTrump, setSelectedTrump] = useState<TrumpSuit | null>(null);
   const [lastTrickPinned, setLastTrickPinned] = useState(false);
   const [lastTrickHovered, setLastTrickHovered] = useState(false);
+  const [showLedger, setShowLedger] = useState(false);
 
   useEffect(() => {
     if (game.phase !== 'nest_and_trump') {
@@ -340,6 +342,7 @@ export function GameTable({
       <TopScoreboard
         room={room}
         game={game}
+        onOpenLedger={() => setShowLedger(true)}
         onOpenRules={onOpenRules}
         onLeaveRoom={onLeaveRoom}
       />
@@ -740,6 +743,7 @@ export function GameTable({
         game.lastHandSummary && (
           <RoundSummaryModal
             summary={game.lastHandSummary}
+            roundHistory={game.roundHistory}
             winner={game.winner}
             seats={room.seats}
             isBusy={isBusy}
@@ -747,6 +751,14 @@ export function GameTable({
             onReturnHome={onLeaveRoom}
           />
         )}
+
+      {showLedger && (
+        <ScoreLedgerModal
+          rounds={game.roundHistory}
+          scores={game.scores}
+          onClose={() => setShowLedger(false)}
+        />
+      )}
     </div>
   );
 }
