@@ -2,9 +2,15 @@ import http from 'node:http';
 import cors from 'cors';
 import express from 'express';
 import { Server } from 'socket.io';
+import {
+  RoomManager,
+  broadcastRoomViews,
+  registerSocketHandlers,
+} from './rooms/roomManager.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const BOT_DELAY_MS = Number(process.env.BOT_DELAY_MS ?? 450);
 
 const app = express();
 app.use(cors({ origin: CLIENT_ORIGIN }));
@@ -22,13 +28,14 @@ const io = new Server(httpServer, {
   },
 });
 
-io.on('connection', (socket) => {
-  console.log(`Player connected: ${socket.id}`);
-
-  socket.on('disconnect', () => {
-    console.log(`Player disconnected: ${socket.id}`);
-  });
+const roomManager = new RoomManager({
+  botDelayMs: BOT_DELAY_MS,
+  onRoomUpdated: (roomCode) => {
+    broadcastRoomViews(io, roomManager, roomCode);
+  },
 });
+
+registerSocketHandlers(io, roomManager);
 
 httpServer.listen(PORT, () => {
   console.log(`Make a Million server listening on http://localhost:${PORT}`);
