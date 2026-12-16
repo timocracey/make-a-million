@@ -1,1 +1,61 @@
 @import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+
+  .font-banknote {
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  }
+
+  .font-ledger {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.felt-surface {
+  background-color: #0b3b27;
+  background-image:
+    radial-gradient(ellipse at 50% 42%, rgba(22, 101, 68, 0.72) 0%, rgba(10, 56, 37, 0.9) 55%, rgba(4, 27, 18, 0.98) 100%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+}
+
+.banknote-paper {
+  background-color: #fbf5e6;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.65) 0%, rgba(235, 222, 192, 0.45) 100%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(139, 108, 56, 0.04) 0px,
+      rgba(139, 108, 56, 0.04) 1px,
+      transparent 1px,
+      transparent 5px
+    );
+}
+
+.bull-paper {
+  background: linear-gradient(145deg, #271b0d 0%, #3f2b12 45%, #1d1409 100%);
+}
+
+@keyframes cardPlayIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.86);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-card-play {
+  animation: cardPlayIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
