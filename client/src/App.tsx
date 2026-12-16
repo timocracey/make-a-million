@@ -23,7 +23,7 @@ export function App() {
     startMatch,
     placeBid,
     passBid,
-    confirmKittyAndTrump,
+    confirmNestAndTrump,
     playCard,
     dealNextHand,
     leaveRoom,
@@ -78,7 +78,7 @@ export function App() {
           isBusy={isBusy}
           onBid={placeBid}
           onPass={passBid}
-          onConfirmKittyAndTrump={confirmKittyAndTrump}
+          onConfirmNestAndTrump={confirmNestAndTrump}
           onPlayCard={playCard}
           onDealNextHand={dealNextHand}
           onLeaveRoom={leaveRoom}

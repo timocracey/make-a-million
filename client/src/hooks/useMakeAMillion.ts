@@ -70,7 +70,6 @@ export function useMakeAMillion() {
 
     socket.on('connect', () => {
       setConnected(true);
-      // Auto-reconnect if we have a saved session matching the current URL (or no URL override)
       const saved = getSavedSession();
       const urlCode = getRoomCodeFromUrl();
       if (saved && (!urlCode || urlCode === saved.roomCode)) {
@@ -81,7 +80,6 @@ export function useMakeAMillion() {
             if (resp.ok) {
               applyRoomView(resp.data);
             } else {
-              // Room expired (e.g. server restarted) -> clear stale code
               clearActiveRoom();
             }
           },
@@ -235,10 +233,10 @@ export function useMakeAMillion() {
     });
   }, [emitAction, room]);
 
-  const confirmKittyAndTrump = useCallback(
-    (buryCardIds: [string, string], trumpSuit: TrumpSuit) => {
+  const confirmNestAndTrump = useCallback(
+    (buryCardIds: [string, string, string], trumpSuit: TrumpSuit) => {
       if (!room) return;
-      emitAction('game:kitty_and_trump', {
+      emitAction('game:nest_and_trump', {
         roomCode: room.roomCode,
         playerToken: room.playerToken,
         buryCardIds,
@@ -291,7 +289,7 @@ export function useMakeAMillion() {
     startMatch,
     placeBid,
     passBid,
-    confirmKittyAndTrump,
+    confirmNestAndTrump,
     playCard,
     dealNextHand,
     leaveRoom,

@@ -1,14 +1,18 @@
-import { getCardPoints } from './config.js';
+import { getCardMoneyValue } from './config.js';
 import {
   determineTrickWinner,
   getEffectiveSuit,
   getLegalCards,
   getPartner,
   getValidBidBounds,
+  isBear,
+  isBull,
+  isBullOrBear,
+  isTiger,
   passBid,
   placeBid,
   playCard,
-  resolveKittyAndTrump,
+  resolveNestAndTrump,
 } from './engine.js';
 import {
   Card,
@@ -25,8 +29,8 @@ export type AiBidDecision =
   | { readonly type: 'bid'; readonly amount: number }
   | { readonly type: 'pass' };
 
-export interface AiKittyDecision {
-  readonly buryCardIds: readonly [string, string];
+export interface AiNestDecision {
+  readonly buryCardIds: readonly [string, string, string];
   readonly trumpSuit: TrumpSuit;
 }
 
@@ -36,10 +40,10 @@ function isSuited(card: Card): card is SuitedCard {
 
 function countBySuit(hand: readonly Card[]): Record<Suit, SuitedCard[]> {
   const grouped: Record<Suit, SuitedCard[]> = {
-    diamonds: [],
-    spades: [],
-    hearts: [],
-    clubs: [],
+    red: [],
+    yellow: [],
+    black: [],
+    green: [],
   };
   for (const card of hand) {
     if (isSuited(card)) {
@@ -47,73 +51,78 @@ function countBySuit(hand: readonly Card[]): Record<Suit, SuitedCard[]> {
     }
   }
   for (const suit of SUITS) {
-    grouped[suit].sort((a, b) => b.denomination - a.denomination);
+    grouped[suit].sort((a, b) => b.rankOrder - a.rankOrder);
   }
   return grouped;
 }
 
 function evaluateSuitTrumpStrength(
   suitCards: readonly SuitedCard[],
-  bullCount: number,
+  hasTiger: boolean,
 ): number {
-  let score = suitCards.length * 22 + bullCount * 35;
+  let score = suitCards.length * 22 + (hasTiger ? 35 : 0);
   for (const card of suitCards) {
-    if (card.denomination === 120_000) score += 28;
-    else if (card.denomination === 110_000) score += 22;
-    else if (card.denomination === 100_000) score += 18;
-    else if (card.denomination === 90_000) score += 12;
-    else if (card.denomination === 80_000) score += 7;
+    if (card.rank === '40k') score += 30;
+    else if (card.rank === '30k') score += 24;
+    else if (card.rank === '15k') score += 18;
+    else if (card.rank === '11') score += 12;
+    else if (card.rank === '10k') score += 9;
   }
   return score;
 }
 
 /**
- * Estimates the maximum bid (in dollars, rounded down to $10k increment)
- * that a bot feels comfortable declaring with its current 12-card hand.
+ * Estimates maximum comfortable bid (rounded down to $5,000 multiple)
+ * for a 13-card hand in the 55-card ($400k base + Bull 2x) deck.
  */
 export function estimateHandBidCap(state: GameState, seat: Seat): number {
   const hand = state.hands[seat];
-  const bulls = hand.filter((c) => c.kind === 'bull').length;
+  const hasTiger = hand.some(isTiger);
+  const hasBull = hand.some(isBull);
+  const hasBear = hand.some(isBear);
   const bySuit = countBySuit(hand);
 
-  let bestSuit: Suit = 'spades';
+  let bestSuit: Suit = 'red';
   let bestSuitScore = -1;
   for (const suit of SUITS) {
-    const score = evaluateSuitTrumpStrength(bySuit[suit], bulls);
+    const score = evaluateSuitTrumpStrength(bySuit[suit], hasTiger);
     if (score > bestSuitScore) {
       bestSuitScore = score;
       bestSuit = suit;
     }
   }
 
-  let estimate = 470_000;
-  estimate += bulls * 85_000;
+  let estimate = 115_000;
+  if (hasTiger) estimate += 55_000;
+  if (hasBull) estimate += 30_000;
+  if (hasBear) estimate += 10_000;
 
   const trumpCards = bySuit[bestSuit];
   if (trumpCards.length >= 4) {
-    estimate += (trumpCards.length - 3) * 35_000;
+    estimate += (trumpCards.length - 3) * 20_000;
   }
   for (const card of trumpCards) {
-    if (card.denomination === 120_000) estimate += 45_000;
-    else if (card.denomination === 110_000) estimate += 35_000;
-    else if (card.denomination === 100_000) estimate += 25_000;
-    else if (card.denomination === 90_000) estimate += 15_000;
+    if (card.rank === '40k') estimate += 25_000;
+    else if (card.rank === '30k') estimate += 20_000;
+    else if (card.rank === '15k') estimate += 15_000;
+    else if (card.rank === '11') estimate += 10_000;
+    else if (card.rank === '10k') estimate += 5_000;
   }
 
-  // Side-suit high-card winners and voids/singletons
+  // Side-suit winners and short-suit voids/singletons
   for (const suit of SUITS) {
     if (suit === bestSuit) continue;
     const cards = bySuit[suit];
-    if (cards.length === 0) estimate += 25_000;
-    else if (cards.length === 1) estimate += 10_000;
+    if (cards.length === 0) estimate += 15_000;
+    else if (cards.length === 1) estimate += 5_000;
     for (const card of cards) {
-      if (card.denomination === 120_000) estimate += 25_000;
-      else if (card.denomination === 110_000) estimate += 15_000;
+      if (card.rank === '40k') estimate += 15_000;
+      else if (card.rank === '30k') estimate += 10_000;
     }
   }
 
-  const increment = state.config.bidIncrement;
-  const rounded = Math.floor(estimate / increment) * increment;
+  const multiple = state.config.bidMultiple;
+  const rounded = Math.floor(estimate / multiple) * multiple;
   return Math.min(state.config.maxBid, Math.max(0, rounded));
 }
 
@@ -130,8 +139,8 @@ export function chooseAiBidAction(
   const partnerLeading = state.bidding.highestBidder === partner;
   const cap = estimateHandBidCap(state, seat);
 
-  // Avoid pointlessly outbidding partner unless we have a monster hand
-  if (partnerLeading && cap < bounds.min + 80_000) {
+  // Avoid pushing partner unnecessarily unless holding a huge hand
+  if (partnerLeading && cap < bounds.min + 45_000) {
     return { type: 'pass' };
   }
 
@@ -139,7 +148,7 @@ export function chooseAiBidAction(
     return { type: 'bid', amount: bounds.min };
   }
 
-  // Prevent excessive consecutive all-pass redeals when all 4 players are bots
+  // Prevent endless redeals if all 4 bots keep passing
   if (
     state.redealCount >= 2 &&
     state.bidding.highestBid === null &&
@@ -151,106 +160,102 @@ export function chooseAiBidAction(
   return { type: 'pass' };
 }
 
-export function chooseAiKittyAndTrump(
+/**
+ * Chooses 3 cards to discard face-down into the Nest and names Trump color.
+ * Strategy:
+ * - Never bury Tiger, Bull, or Bear.
+ * - Avoid burying Money cards unnecessarily (keep $40k/$30k/$15k winners & Bull targets).
+ * - Prefer discarding low zero-value off-suit cards (1, 2, 3, 4, 7, 8, 9),
+ *   especially to void a short side suit.
+ */
+export function chooseAiNestAndTrump(
   state: GameState,
   seat: Seat,
-): AiKittyDecision {
+): AiNestDecision {
   const hand = state.hands[seat];
-  const bulls = hand.filter((c) => c.kind === 'bull').length;
+  const hasTiger = hand.some(isTiger);
   const bySuit = countBySuit(hand);
 
-  let bestSuit: Suit = 'spades';
+  let bestSuit: Suit = 'red';
   let bestSuitScore = -1;
   for (const suit of SUITS) {
-    const score = evaluateSuitTrumpStrength(bySuit[suit], bulls);
+    const score = evaluateSuitTrumpStrength(bySuit[suit], hasTiger);
     if (score > bestSuitScore) {
       bestSuitScore = score;
       bestSuit = suit;
     }
   }
 
-  // Consider No Trump if hand is balanced with high stoppers across suits
+  // Consider No Trump only with balanced distribution, strong $40k/$30k stoppers, and Tiger
   const maxSuitLen = Math.max(...SUITS.map((s) => bySuit[s].length));
   const stopperSuits = SUITS.filter((s) =>
-    bySuit[s].some((c) => c.denomination >= 110_000),
+    bySuit[s].some((c) => c.rank === '40k' || c.rank === '30k'),
   ).length;
   const trumpSuit: TrumpSuit =
-    maxSuitLen <= 4 && stopperSuits >= 3 && bulls >= 1 ? 'no_trump' : bestSuit;
+    maxSuitLen <= 4 && stopperSuits >= 3 && hasTiger ? 'no_trump' : bestSuit;
 
-  // Score every card by how desirable it is to bury in the kitty:
-  // Higher bury score = better to bury (safe guaranteed points for declaring team,
-  // while keeping Bulls, high trumps, and $120k boss cards in hand).
-  const scoredForBury = hand.map((card) => {
-    const points = getCardPoints(card, state.config);
-    if (card.kind === 'bull') {
-      // Never bury a Bull unless literally forced
-      return { card, buryScore: -1_000_000 };
-    }
+  // Higher discardScore = better candidate to bury face-down in the Nest
+  const scored = hand.map((card) => {
+    if (isTiger(card)) return { card, discardScore: -2_000_000 };
+    if (isBull(card)) return { card, discardScore: -1_500_000 };
+    if (isBear(card)) return { card, discardScore: -1_200_000 };
 
-    const isTrump = trumpSuit !== 'no_trump' && card.suit === trumpSuit;
-    const suitLen = bySuit[card.suit].length;
-    let buryScore = points * 2;
+    const suited = card as SuitedCard;
+    const isTrump = trumpSuit !== 'no_trump' && suited.suit === trumpSuit;
+    const suitLen = bySuit[suited.suit].length;
+    const money = suited.moneyValue;
+
+    let discardScore = 0;
 
     if (isTrump) {
-      buryScore -= 180_000;
-      if (card.denomination >= 90_000) {
-        buryScore -= 120_000;
-      }
+      // Keep trumps in hand
+      discardScore -= 300_000;
+      discardScore -= suited.rankOrder * 8_000;
     } else {
-      // Protect $120k boss cards so we can win tricks with them
-      if (card.denomination === 120_000) {
-        buryScore -= 90_000;
-      } else if (card.denomination === 110_000) {
-        buryScore -= 40_000;
+      // Prefer discarding low zero-value off-suit cards; avoid burying Money cards unnecessarily
+      if (money === 0) {
+        discardScore += 120_000 - suited.rankOrder * 4_000;
+      } else {
+        // Penalize burying Money cards (especially big $40k/$30k/$15k winners)
+        discardScore -= money * 4;
       }
 
-      // Bonus for shortening/voiding a side suit when playing with trump
+      // Bonus for shortening/voiding a side suit to enable trumping or playing Bull/Bear
       if (trumpSuit !== 'no_trump') {
-        if (suitLen === 1) buryScore += 35_000;
-        else if (suitLen === 2) buryScore += 18_000;
-      }
-
-      // Prefer discarding lower non-point cards over medium-high non-point cards
-      if (points === 0) {
-        buryScore -= card.denomination * 0.25;
+        if (suitLen === 1) discardScore += 45_000;
+        else if (suitLen === 2) discardScore += 22_000;
+        else if (suitLen === 3) discardScore += 10_000;
       }
     }
 
-    return { card, buryScore };
+    return { card, discardScore };
   });
 
-  scoredForBury.sort((a, b) => b.buryScore - a.buryScore);
-  const buryCardIds: [string, string] = [
-    scoredForBury[0].card.id,
-    scoredForBury[1].card.id,
+  scored.sort((a, b) => b.discardScore - a.discardScore);
+  const buryCardIds: [string, string, string] = [
+    scored[0].card.id,
+    scored[1].card.id,
+    scored[2].card.id,
   ];
 
   return { buryCardIds, trumpSuit };
 }
 
 function cardPowerRank(card: Card, trumpSuit: TrumpSuit): number {
-  if (card.kind === 'bull') {
-    return 1_000_000 + card.bullIndex;
-  }
+  if (isTiger(card)) return 1_000_000;
+  if (isBullOrBear(card)) return -1;
+  const suited = card as SuitedCard;
   const trumpBonus =
-    trumpSuit !== 'no_trump' && card.suit === trumpSuit ? 500_000 : 0;
-  return trumpBonus + card.denomination;
+    trumpSuit !== 'no_trump' && suited.suit === trumpSuit ? 500_000 : 0;
+  return trumpBonus + suited.rankOrder;
 }
 
-function countRemainingUnplayedBulls(state: GameState, seat: Seat): number {
-  const playedBullIds = new Set<string>();
+function isTigerAlreadyPlayed(state: GameState): boolean {
   for (const trick of state.completedTricks) {
-    for (const p of trick.plays) {
-      if (p.card.kind === 'bull') playedBullIds.add(p.card.id);
-    }
+    if (trick.plays.some((p) => isTiger(p.card))) return true;
   }
-  if (state.currentTrick) {
-    for (const p of state.currentTrick.plays) {
-      if (p.card.kind === 'bull') playedBullIds.add(p.card.id);
-    }
-  }
-  const ownBulls = state.hands[seat].filter((c) => c.kind === 'bull').length;
-  return Math.max(0, 2 - playedBullIds.size - ownBulls);
+  if (state.currentTrick?.plays.some((p) => isTiger(p.card))) return true;
+  return false;
 }
 
 export function chooseAiCard(state: GameState, seat: Seat): Card {
@@ -264,140 +269,185 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
 
   const trick = state.currentTrick!;
   const trumpSuit = state.contract!.trumpSuit!;
-  const isLastTrick = trick.trickNumber === state.config.tricksPerHand;
   const partner = getPartner(seat);
+  const nonBullBear = legalCards.filter((c) => !isBullOrBear(c));
 
-  // Leading a trick
-  if (trick.plays.length === 0) {
-    const otherBullsOut = countRemainingUnplayedBulls(state, seat);
-    const nonBulls = legalCards.filter((c) => c.kind !== 'bull');
+  const hasEligibleInTrick = trick.plays.some((p) => !isBullOrBear(p.card));
 
-    // If holding a Bull and no other unplayed Bull is out, it's a guaranteed trick winner
-    const ownBull = legalCards.find((c) => c.kind === 'bull');
-    if (ownBull && otherBullsOut === 0 && (isLastTrick || trick.trickNumber >= 9)) {
-      return ownBull;
-    }
+  // Leading a trick (or establishing suit after a rare forced Bull/Bear lead)
+  if (!hasEligibleInTrick) {
+    const isDeclaring =
+      state.contract!.declarer === seat || state.contract!.declarer === partner;
 
-    // Prefer leading a boss $120k suited card (non-trump first, then trump)
-    const nonTrumpBoss = nonBulls.find(
+    // Lead side-suit $40k boss card early
+    const sideBoss = nonBullBear.find(
       (c) =>
         isSuited(c) &&
-        c.denomination === 120_000 &&
+        c.rank === '40k' &&
         (trumpSuit === 'no_trump' || c.suit !== trumpSuit),
     );
-    if (nonTrumpBoss) {
-      return nonTrumpBoss;
+    if (sideBoss) return sideBoss;
+
+    // If declaring with Tiger and still early, pull enemy trumps
+    const tigerCard = nonBullBear.find(isTiger);
+    if (isDeclaring && tigerCard && trick.trickNumber <= 4) {
+      return tigerCard;
     }
 
-    // If declarer team, pull trumps with high suited trumps early
-    const isDeclaring = state.contract!.declarer === seat || state.contract!.declarer === partner;
+    // Lead high suited trump if declaring
     if (isDeclaring && trumpSuit !== 'no_trump') {
-      const suitedTrumps = nonBulls
+      const highTrump = nonBullBear
         .filter((c) => isSuited(c) && c.suit === trumpSuit)
-        .sort((a, b) =>
-          isSuited(a) && isSuited(b) ? b.denomination - a.denomination : 0,
-        );
-      if (suitedTrumps.length > 0 && isSuited(suitedTrumps[0]) && suitedTrumps[0].denomination >= 100_000) {
-        return suitedTrumps[0];
+        .sort((a, b) => cardPowerRank(b, trumpSuit) - cardPowerRank(a, trumpSuit))[0];
+      if (highTrump && isSuited(highTrump) && highTrump.rankOrder >= 11) {
+        return highTrump;
       }
     }
 
-    // Otherwise lead a low-point card from a non-trump suit (preferring lowest points, then lowest rank)
-    const candidates = nonBulls.length > 0 ? nonBulls : legalCards;
-    return [...candidates].sort((a, b) => {
-      const aTrump = trumpSuit !== 'no_trump' && getEffectiveSuit(a, trumpSuit) === trumpSuit ? 1 : 0;
-      const bTrump = trumpSuit !== 'no_trump' && getEffectiveSuit(b, trumpSuit) === trumpSuit ? 1 : 0;
+    // Otherwise lead a low zero-value non-trump card
+    const pool = nonBullBear.length > 0 ? nonBullBear : legalCards;
+    return [...pool].sort((a, b) => {
+      const aTrump =
+        trumpSuit !== 'no_trump' && getEffectiveSuit(a, trumpSuit) === trumpSuit
+          ? 1
+          : 0;
+      const bTrump =
+        trumpSuit !== 'no_trump' && getEffectiveSuit(b, trumpSuit) === trumpSuit
+          ? 1
+          : 0;
       if (aTrump !== bTrump) return aTrump - bTrump;
-      const ptsDiff = getCardPoints(a, state.config) - getCardPoints(b, state.config);
-      if (ptsDiff !== 0) return ptsDiff;
+      const moneyDiff = getCardMoneyValue(a) - getCardMoneyValue(b);
+      if (moneyDiff !== 0) return moneyDiff;
       return cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit);
     })[0];
   }
 
-  // Following in a trick
+  // Following a trick with at least one eligible winner on the table
   const currentWinningPlay = determineTrickWinner(trick.plays, trumpSuit);
   const partnerIsWinning = currentWinningPlay.seat === partner;
   const isFourthSeat = trick.plays.length === 3;
-  const tablePoints = trick.plays.reduce(
-    (sum, p) => sum + getCardPoints(p.card, state.config),
+  const tableMoney = trick.plays.reduce(
+    (sum, p) => sum + getCardMoneyValue(p.card),
     0,
   );
-  const trickValue = tablePoints + (isLastTrick ? state.config.lastTrickBonus : 0);
+  const bearOnTable = trick.plays.some((p) => isBear(p.card));
+  const bullOnTable = trick.plays.some((p) => isBull(p.card));
+  const bullInLegal = legalCards.find(isBull);
+  const bearInLegal = legalCards.find(isBear);
 
-  // If partner is safely winning (4th seat, or partner played a Bull with no rival Bull out, or $120k trump)
+  const tigerSafe =
+    isTigerAlreadyPlayed(state) || state.hands[seat].some(isTiger);
+
   const partnerLikelySafe =
     partnerIsWinning &&
     (isFourthSeat ||
-      (currentWinningPlay.card.kind === 'bull' &&
-        countRemainingUnplayedBulls(state, seat) === 0) ||
+      isTiger(currentWinningPlay.card) ||
       (isSuited(currentWinningPlay.card) &&
         trumpSuit !== 'no_trump' &&
         currentWinningPlay.card.suit === trumpSuit &&
-        currentWinningPlay.card.denomination === 120_000));
+        currentWinningPlay.card.rank === '40k' &&
+        tigerSafe));
 
+  // Case 1: Partner is safely winning this trick!
   if (partnerLikelySafe) {
-    // Feed the highest-point non-Bull card without wasting a high trump unnecessarily
-    const feedable = legalCards.filter((c) => c.kind !== 'bull');
-    const pool = feedable.length > 0 ? feedable : legalCards;
-    return [...pool].sort((a, b) => {
-      const ptsDiff = getCardPoints(b, state.config) - getCardPoints(a, state.config);
-      if (ptsDiff !== 0) return ptsDiff;
-      return cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit);
-    })[0];
+    // Play Bull to DOUBLE big Money tricks partner is winning (unless Bear already cancelled it!)
+    if (
+      bullInLegal &&
+      !bearOnTable &&
+      (tableMoney >= 25_000 || (tableMoney >= 15_000 && trick.trickNumber >= 8))
+    ) {
+      return bullInLegal;
+    }
+
+    // Feed Money cards to partner (never play Bear onto partner's Money trick!)
+    const safeFeeds = legalCards.filter(
+      (c) => !isTiger(c) && !isBull(c) && !isBear(c),
+    );
+    if (safeFeeds.length > 0) {
+      if (bearOnTable) {
+        // Bear cancelled this trick's Money -> don't waste Money cards here!
+        return [...safeFeeds].sort((a, b) => {
+          const moneyDiff = getCardMoneyValue(a) - getCardMoneyValue(b);
+          if (moneyDiff !== 0) return moneyDiff;
+          return cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit);
+        })[0];
+      }
+      return [...safeFeeds].sort((a, b) => {
+        const moneyDiff = getCardMoneyValue(b) - getCardMoneyValue(a);
+        if (moneyDiff !== 0) return moneyDiff;
+        return cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit);
+      })[0];
+    }
   }
 
-  // Determine which legal cards would take the lead right now
-  const winningCards = legalCards.filter(
+  // Case 2: Opponents are currently winning (or partner's lead isn't safe yet)
+  const winningCards = nonBullBear.filter(
     (card) =>
       determineTrickWinner([...trick.plays, { seat, card }], trumpSuit).seat ===
       seat,
   );
 
-  // Decide whether to win the trick
-  if (winningCards.length > 0 && !partnerIsWinning) {
-    // Sort winning cards from cheapest power to highest power
-    const sortedWinners = [...winningCards].sort(
-      (a, b) => cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit),
-    );
-    const cheapestWin = sortedWinners[0];
+  if (!partnerIsWinning) {
+    // If opponents are winning a huge Money trick (or Bull-doubled trick) and we hold Bear,
+    // check whether we should wipe it with Bear (especially if we can't win cheaply!)
+    const cheapNonTigerWin = winningCards.find((c) => !isTiger(c));
+    if (
+      bearInLegal &&
+      !bearOnTable &&
+      ((bullOnTable && tableMoney >= 10_000) ||
+        (!cheapNonTigerWin && tableMoney >= 25_000) ||
+        (winningCards.length === 0 && tableMoney >= 15_000))
+    ) {
+      return bearInLegal;
+    }
 
-    // If a non-Bull can win, or if the trick has meaningful points (or is the last trick, or opponent played a Bull we can counter with 2nd Bull!)
-    const opponentPlayedBull = trick.plays.some(
-      (p) => p.card.kind === 'bull' && p.seat !== partner,
-    );
-    const worthWinning =
-      cheapestWin.kind !== 'bull' ||
-      trickValue >= 40_000 ||
-      isLastTrick ||
-      opponentPlayedBull ||
-      isFourthSeat;
+    // Try to win the trick if valuable or cheap
+    if (winningCards.length > 0 && !bearOnTable) {
+      const sortedWinners = [...winningCards].sort(
+        (a, b) => cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit),
+      );
+      const cheapestWin = sortedWinners[0];
 
-    if (worthWinning) {
-      // In 4th seat, if multiple non-Bull winners exist, prefer one that carries points (like winning with $100k!)
-      if (isFourthSeat) {
-        const nonBullWinners = sortedWinners.filter((c) => c.kind !== 'bull');
-        if (nonBullWinners.length > 0) {
-          return [...nonBullWinners].sort((a, b) => {
-            const ptsDiff = getCardPoints(b, state.config) - getCardPoints(a, state.config);
-            if (ptsDiff !== 0) return ptsDiff;
-            return cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit);
-          })[0];
+      const worthSpendingTiger =
+        tableMoney >= 25_000 ||
+        (bullOnTable && tableMoney >= 10_000) ||
+        trick.trickNumber >= 10;
+
+      if (!isTiger(cheapestWin) || worthSpendingTiger) {
+        // In 4th seat, among non-Tiger winners, prefer one carrying high Money (e.g. $40k/$30k)
+        if (isFourthSeat) {
+          const nonTigerWinners = sortedWinners.filter((c) => !isTiger(c));
+          if (nonTigerWinners.length > 0) {
+            return [...nonTigerWinners].sort((a, b) => {
+              const moneyDiff = getCardMoneyValue(b) - getCardMoneyValue(a);
+              if (moneyDiff !== 0) return moneyDiff;
+              return cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit);
+            })[0];
+          }
         }
+        return cheapestWin;
       }
-      return cheapestWin;
     }
   }
 
-  // Cannot win (or choosing to duck): slough lowest-point, weakest card
-  return [...legalCards].sort((a, b) => {
-    const ptsDiff = getCardPoints(a, state.config) - getCardPoints(b, state.config);
-    if (ptsDiff !== 0) return ptsDiff;
+  // Case 3: Duck / slough — avoid giving opponents Money cards or wasting Tiger/Bull/Bear
+  const sloughPool = nonBullBear.filter((c) => !isTiger(c));
+  const fallbackPool =
+    sloughPool.length > 0
+      ? sloughPool
+      : nonBullBear.length > 0
+        ? nonBullBear
+        : legalCards;
+
+  return [...fallbackPool].sort((a, b) => {
+    const moneyDiff = getCardMoneyValue(a) - getCardMoneyValue(b);
+    if (moneyDiff !== 0) return moneyDiff;
     return cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit);
   })[0];
 }
 
 /**
- * Executes a single legal AI turn for the current active seat.
+ * Executes a single legal AI turn for the active seat.
  */
 export function applyAiTurn(
   state: GameState,
@@ -417,9 +467,9 @@ export function applyAiTurn(
         ? placeBid(state, seat, decision.amount)
         : passBid(state, seat, rng);
     }
-    case 'kitty_and_trump': {
-      const decision = chooseAiKittyAndTrump(state, seat);
-      return resolveKittyAndTrump(
+    case 'nest_and_trump': {
+      const decision = chooseAiNestAndTrump(state, seat);
+      return resolveNestAndTrump(
         state,
         seat,
         decision.buryCardIds,
@@ -431,8 +481,6 @@ export function applyAiTurn(
       return playCard(state, seat, card.id);
     }
     default:
-      throw new Error(
-        `AI cannot act during phase "${state.phase}".`,
-      );
+      throw new Error(`AI cannot act during phase "${state.phase}".`);
   }
 }

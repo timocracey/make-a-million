@@ -31,7 +31,7 @@
 .banknote-paper {
   background-color: #fbf5e6;
   background-image:
-    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.65) 0%, rgba(235, 222, 192, 0.45) 100%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.7) 0%, rgba(235, 222, 192, 0.45) 100%),
     repeating-linear-gradient(
       0deg,
       rgba(139, 108, 56, 0.04) 0px,
@@ -41,8 +41,16 @@
     );
 }
 
+.tiger-paper {
+  background: linear-gradient(145deg, #3c1f05 0%, #7c3a06 45%, #231103 100%);
+}
+
 .bull-paper {
-  background: linear-gradient(145deg, #271b0d 0%, #3f2b12 45%, #1d1409 100%);
+  background: linear-gradient(145deg, #43100d 0%, #7f1d1d 48%, #260908 100%);
+}
+
+.bear-paper {
+  background: linear-gradient(145deg, #18202c 0%, #334155 48%, #0f172a 100%);
 }
 
 @keyframes cardPlayIn {

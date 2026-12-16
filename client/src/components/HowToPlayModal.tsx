@@ -17,7 +17,7 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
         <div className="flex items-center justify-between px-6 py-4 border-b border-amber-400/25 bg-emerald-950/70">
           <div>
             <p className="text-[10px] uppercase tracking-[0.22em] text-amber-300 font-bold">
-              Official Rules Reference
+              Official 55-Card Parker Brothers Rules
             </p>
             <h2 className="font-banknote text-2xl font-bold text-amber-100">
               How to Play Make a Million
@@ -36,92 +36,106 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
         <div className="p-6 space-y-4 text-sm text-emerald-100/85 max-h-[75vh] overflow-y-auto leading-relaxed">
           <section>
             <h3 className="font-banknote text-base font-bold text-amber-200 mb-1">
-              1. Partnerships &amp; The 50-Card Deck
+              1. The 55-Card Deck &amp; Exact Rank Order
             </h3>
             <p>
               Four players compete in two partnerships:{' '}
               <strong className="text-emerald-200">North / South</strong> vs.{' '}
-              <strong className="text-sky-200">East / West</strong>. The deck
-              has 4 suits (♠ Spades, ♥ Hearts, ♦ Diamonds, ♣ Clubs) ranked{' '}
-              <span className="font-ledger text-amber-200">$10K</span> to{' '}
-              <span className="font-ledger text-amber-200">$120K</span> (48
-              cards) plus <strong className="text-amber-300">2 Bull cards</strong>
-              . Each player receives 12 cards and 2 cards go face-down into the{' '}
-              <strong>Kitty</strong>.
+              <strong className="text-sky-200">East / West</strong>. There are{' '}
+              <strong>4 Color Suits</strong> (
+              <span className="text-red-400 font-semibold">Red</span>,{' '}
+              <span className="text-amber-300 font-semibold">Yellow</span>,{' '}
+              <span className="text-zinc-300 font-semibold">Black</span>,{' '}
+              <span className="text-emerald-400 font-semibold">Green</span>)
+              with 13 ranks per suit (52 cards) plus{' '}
+              <strong>3 Special Cards</strong> (Tiger, Bull, Bear).
             </p>
+            <div className="mt-2 rounded-xl bg-emerald-950/75 border border-amber-400/20 p-3 font-ledger text-xs">
+              <p className="text-amber-300 font-bold mb-1">
+                Rank Order (Highest → Lowest — No 6 card!):
+              </p>
+              <p className="text-amber-100">
+                <span className="text-amber-300 font-bold">$40K</span> &gt;{' '}
+                <span className="text-amber-300 font-bold">$30K</span> &gt;{' '}
+                <span className="text-amber-300 font-bold">$15K</span> &gt; 11
+                &gt; <span className="text-amber-300 font-bold">$10K</span> &gt;
+                9 &gt; 8 &gt; 7 &gt;{' '}
+                <span className="text-amber-300 font-bold">$5K</span> &gt; 4
+                &gt; 3 &gt; 2 &gt; 1
+              </p>
+              <p className="text-emerald-200/80 mt-1.5 font-sans">
+                Each suit holds <strong>$100,000</strong> in Money cards ($40k,
+                $30k, $15k, $10k, $5k), totaling <strong>$400,000</strong>{' '}
+                across the deck. All numbered cards (11, 9, 8, 7, 4, 3, 2, 1)
+                are worth $0.
+              </p>
+            </div>
           </section>
 
           <section>
             <h3 className="font-banknote text-base font-bold text-amber-200 mb-1">
-              2. Card Point Values ($1,000,000 per Hand)
+              2. The 3 Special Cards (Worth $0 Each)
             </h3>
-            <p>
-              Look for the gold{' '}
-              <span className="inline-block rounded-full bg-amber-400 px-1.5 py-0.5 font-ledger text-[10px] font-bold text-amber-950">
-                +$
-              </span>{' '}
-              badges on scoring bills:
-            </p>
-            <ul className="mt-1.5 grid grid-cols-2 gap-1.5 font-ledger text-xs text-amber-200 bg-emerald-950/70 rounded-xl p-3 border border-amber-400/20">
-              <li>$100K bill = $100,000 (×4)</li>
-              <li>$50K bill = $50,000 (×4)</li>
-              <li>$40K bill = $40,000 (×4)</li>
-              <li>$20K bill = $20,000 (×4)</li>
-              <li>$10K bill = $10,000 (×4)</li>
-              <li>Each Bull = $10,000 (×2)</li>
-              <li className="col-span-2 text-emerald-300 pt-1 border-t border-amber-400/15">
-                12th (Last) Trick Bonus = $100,000 → Total $1,000,000 / hand
+            <ul className="space-y-1.5 text-xs sm:text-sm">
+              <li>
+                <strong className="text-amber-300">TIGER (Trump #1):</strong>{' '}
+                Always acts as the single highest Trump card in the game (beats
+                all Trump cards, even in No Trump). Belongs to the Trump suit
+                for following suit.
+              </li>
+              <li>
+                <strong className="text-amber-300">BULL (2× Trick):</strong>{' '}
+                Doubles the total dollar value of all Money cards in the trick
+                it is played on. Has no color suit, cannot win a trick, and can
+                only be played when void (or led only if no other cards remain).
+              </li>
+              <li>
+                <strong className="text-rose-300">BEAR ($0 Cancel):</strong>{' '}
+                Reduces the Money value of the trick it is played on to{' '}
+                <strong>$0</strong> — even if the Bull was also played! Has no
+                color suit, cannot win a trick, and follows the same void/lead
+                rule as the Bull.
               </li>
             </ul>
           </section>
 
           <section>
             <h3 className="font-banknote text-base font-bold text-amber-200 mb-1">
-              3. Bidding &amp; The Kitty
+              3. Deal, Bidding &amp; The 3-Card Nest (Widow)
             </h3>
             <p>
-              Bidding starts left of the dealer in{' '}
-              <span className="font-ledger text-amber-200">$10,000</span>{' '}
-              increments from{' '}
-              <span className="font-ledger text-amber-200">$550,000</span> to{' '}
-              <span className="font-ledger text-amber-200">$1,000,000</span>.
-              When 3 players pass, the high bidder takes the 2 Kitty cards (14
-              total), buries any 2 cards face-down (their points count for the
-              bidding team!), and names the <strong>Trump suit</strong> (or{' '}
-              <strong>No Trump</strong>). If all 4 pass, the hand redeals.
+              Each player is dealt <strong>13 cards</strong> and{' '}
+              <strong>3 cards</strong> go face-down into the{' '}
+              <strong>Nest</strong>. Bidding starts at{' '}
+              <span className="font-ledger text-amber-200">$175,000</span> and
+              increases by at least{' '}
+              <span className="font-ledger text-amber-200">$10,000</span> (all
+              bids divisible by $5,000). The high bidder takes the 3-card Nest
+              (16 cards), discards <strong>3 cards</strong> face-down (any
+              buried Money cards count for the declaring team), and names the{' '}
+              <strong>Trump color</strong> (Red, Yellow, Black, Green, or No
+              Trump).
             </p>
           </section>
 
           <section>
             <h3 className="font-banknote text-base font-bold text-amber-200 mb-1">
-              4. Trick Play &amp; The Bull Cards
+              4. Trick Play (13 Tricks) &amp; Scoring to $1,000,000
             </h3>
             <p>
-              The high bidder leads Trick 1. You must follow the led suit if
-              able. <strong className="text-amber-300">Bull cards</strong> count
-              as the highest trumps (beating even the $120K trump). If{' '}
-              <strong>both Bulls</strong> are played in the same trick,{' '}
-              <strong className="text-amber-200">
-                the second Bull played wins the trick!
-              </strong>
-            </p>
-          </section>
-
-          <section>
-            <h3 className="font-banknote text-base font-bold text-amber-200 mb-1">
-              5. Scoring &amp; Winning
-            </h3>
-            <p>
-              After 12 tricks, each team tallies captured points + buried Kitty
-              points (declarers) + $100,000 last-trick bonus. If the declaring
-              team meets or exceeds its bid, both teams add their earned points.
-              If the declaring team falls short, they{' '}
-              <strong className="text-rose-300">subtract their bid amount</strong>{' '}
-              while defenders keep their earned points. First partnership to{' '}
+              The high bidder leads Trick 1. Players must follow the led color
+              if able. After all 13 tricks, sum each team&apos;s captured trick
+              values (after Bull 2× / Bear $0 modifiers) plus buried Nest Money
+              cards for the declaring team. If the declaring team meets or
+              exceeds their bid, they add their full captured total; if they
+              fall short, they{' '}
+              <strong className="text-rose-300">subtract their full bid</strong>
+              . Defenders always keep every dollar they capture. First
+              partnership to{' '}
               <span className="font-ledger font-bold text-amber-300">
                 $1,000,000
               </span>{' '}
-              cumulative wins!
+              wins!
             </p>
           </section>
         </div>

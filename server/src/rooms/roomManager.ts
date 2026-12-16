@@ -8,7 +8,7 @@ import {
   passBid,
   placeBid,
   playCard,
-  resolveKittyAndTrump,
+  resolveNestAndTrump,
   startNextHand,
 } from '../game/engine.js';
 import {
@@ -78,7 +78,7 @@ export interface SanitizedGameState {
   readonly mySeat: Seat | null;
   readonly myHand: readonly Card[];
   readonly handCounts: Readonly<Record<Seat, number>>;
-  readonly kittyCount: number;
+  readonly nestCount: number;
   readonly buriedCount: number;
   readonly bidding: BiddingState;
   readonly validBidBounds: BidBounds | null;
@@ -115,11 +115,8 @@ export interface InternalRoom {
 }
 
 export interface RoomManagerOptions {
-  /** Delay before each AI bot takes its turn (0 runs synchronously). */
   readonly botDelayMs?: number;
-  /** Optional RNG for deterministic shuffling and room code generation in tests. */
   readonly rng?: Rng;
-  /** Optional callback invoked whenever a room's state changes. */
   readonly onRoomUpdated?: (roomCode: string) => void;
 }
 
@@ -163,7 +160,7 @@ export function sanitizeGameStateForSeat(
     mySeat: viewerSeat,
     myHand,
     handCounts,
-    kittyCount: state.kitty.length,
+    nestCount: state.nest.length,
     buriedCount: state.buriedCards.length,
     bidding: state.bidding,
     validBidBounds,
@@ -213,7 +210,10 @@ export class RoomManager {
         return code;
       }
     }
-    throw new RoomError('CODE_GENERATION_FAILED', 'Unable to allocate unique room code.');
+    throw new RoomError(
+      'CODE_GENERATION_FAILED',
+      'Unable to allocate unique room code.',
+    );
   }
 
   private generatePlayerToken(): string {
@@ -383,7 +383,6 @@ export class RoomManager {
     const room = this.requireRoom(params.roomCode);
     const trimmedName = params.playerName.trim() || 'Player';
 
-    // Reconnection path via persisted localStorage playerToken
     if (params.playerToken) {
       const existing = this.findSeatByToken(room, params.playerToken);
       if (existing) {
@@ -415,7 +414,6 @@ export class RoomManager {
       );
     }
 
-    // Choose target seat: preferredSeat if available, else first empty seat, else first bot seat
     let targetSeat: Seat | null = null;
     if (params.preferredSeat && room.seats[params.preferredSeat].kind !== 'human') {
       targetSeat = params.preferredSeat;
@@ -524,7 +522,6 @@ export class RoomManager {
       );
     }
 
-    // Move human into targetSeat; if targetSeat had a bot, place a bot into the vacated seat
     room.seats[params.targetSeat] = playerSlot;
     room.seats[currentSeat] =
       targetSlot.kind === 'bot'
@@ -598,7 +595,6 @@ export class RoomManager {
   }
 
   private startGameInternal(room: InternalRoom, dealer?: Seat): void {
-    // Auto-fill any empty seats with AI bots
     for (const seat of SEATS) {
       if (room.seats[seat].kind === 'empty') {
         room.seats[seat] = { kind: 'bot', name: BOT_NAMES[seat] };
@@ -643,7 +639,7 @@ export class RoomManager {
     return this.buildRoomView(room, params.playerToken);
   }
 
-  handleKittyAndTrump(params: {
+  handleNestAndTrump(params: {
     roomCode: string;
     playerToken: string;
     buryCardIds: readonly string[];
@@ -654,7 +650,7 @@ export class RoomManager {
       throw new RoomError('GAME_NOT_STARTED', 'Game has not started yet.');
     }
     const { seat } = this.requirePlayerInRoom(room, params.playerToken);
-    room.game = resolveKittyAndTrump(
+    room.game = resolveNestAndTrump(
       room.game,
       seat,
       params.buryCardIds,
@@ -739,7 +735,7 @@ export class RoomManager {
     if (!room.game || !room.game.currentTurn) return false;
     if (
       room.game.phase !== 'bidding' &&
-      room.game.phase !== 'kitty_and_trump' &&
+      room.game.phase !== 'nest_and_trump' &&
       room.game.phase !== 'playing'
     ) {
       return false;
@@ -755,7 +751,7 @@ export class RoomManager {
 
     if (this.botDelayMs === 0) {
       let guard = 0;
-      while (this.isBotTurn(room) && guard < 200) {
+      while (this.isBotTurn(room) && guard < 250) {
         const seat = room.game!.currentTurn!;
         room.game = applyAiTurn(room.game!, seat, room.rng);
         this.notifyUpdate(room.roomCode);
@@ -839,10 +835,7 @@ type AckResponse<T> =
 
 type AckCallback<T> = (response: AckResponse<T>) => void;
 
-function wrapSocketAction<T>(
-  action: () => T,
-  ack?: AckCallback<T>,
-): void {
+function wrapSocketAction<T>(action: () => T, ack?: AckCallback<T>): void {
   try {
     const data = action();
     ack?.({ ok: true, data });
@@ -851,15 +844,12 @@ function wrapSocketAction<T>(
       err instanceof RoomError || (err instanceof Error && 'code' in err)
         ? String((err as { code: string }).code)
         : 'INTERNAL_ERROR';
-    const message = err instanceof Error ? err.message : 'Unexpected server error.';
+    const message =
+      err instanceof Error ? err.message : 'Unexpected server error.';
     ack?.({ ok: false, error: { code, message } });
   }
 }
 
-/**
- * Broadcasts each connected player's private, hand-sanitized RoomView
- * directly to their individual socket.
- */
 export function broadcastRoomViews(
   io: Server,
   roomManager: RoomManager,
@@ -1024,7 +1014,7 @@ export function registerSocketHandlers(
     );
 
     socket.on(
-      'game:kitty_and_trump',
+      'game:nest_and_trump',
       (
         payload: {
           roomCode: string;
@@ -1034,7 +1024,7 @@ export function registerSocketHandlers(
         },
         ack?: AckCallback<RoomView>,
       ) => {
-        wrapSocketAction(() => roomManager.handleKittyAndTrump(payload), ack);
+        wrapSocketAction(() => roomManager.handleNestAndTrump(payload), ack);
       },
     );
 

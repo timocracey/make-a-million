@@ -29,9 +29,6 @@ export function RoundSummaryModal({
 }: RoundSummaryModalProps) {
   const declarerName =
     seats[summary.highestBidder]?.name || formatSeatLabel(summary.highestBidder);
-  const lastTrickWinnerName =
-    seats[summary.lastTrickWinner]?.name ||
-    formatSeatLabel(summary.lastTrickWinner);
 
   const ns = summary.breakdown.NS;
   const ew = summary.breakdown.EW;
@@ -109,43 +106,29 @@ export function RoundSummaryModal({
               <tbody className="divide-y divide-amber-400/10 font-ledger text-xs sm:text-sm">
                 <tr>
                   <td className="py-2.5 px-4 font-sans text-emerald-100/85">
-                    Captured Trick Cards
+                    Captured Tricks (incl. Bull 2× / Bear $0)
                   </td>
                   <td className="py-2.5 px-4 text-right text-amber-100">
-                    {formatMoney(ns.capturedCardPoints)}
+                    {formatMoney(ns.capturedTrickPoints)}
                   </td>
                   <td className="py-2.5 px-4 text-right text-amber-100">
-                    {formatMoney(ew.capturedCardPoints)}
+                    {formatMoney(ew.capturedTrickPoints)}
                   </td>
                 </tr>
                 <tr>
                   <td className="py-2.5 px-4 font-sans text-emerald-100/85">
-                    Buried Kitty Cards
+                    Buried Nest Money Cards
                   </td>
                   <td className="py-2.5 px-4 text-right text-amber-100">
-                    {formatMoney(ns.buriedKittyPoints)}
+                    {formatMoney(ns.buriedNestPoints)}
                   </td>
                   <td className="py-2.5 px-4 text-right text-amber-100">
-                    {formatMoney(ew.buriedKittyPoints)}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-2.5 px-4 font-sans text-emerald-100/85">
-                    12th Trick Bonus{' '}
-                    <span className="text-xs text-amber-300/75">
-                      ({lastTrickWinnerName})
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-4 text-right text-amber-100">
-                    {formatMoney(ns.lastTrickBonus)}
-                  </td>
-                  <td className="py-2.5 px-4 text-right text-amber-100">
-                    {formatMoney(ew.lastTrickBonus)}
+                    {formatMoney(ew.buriedNestPoints)}
                   </td>
                 </tr>
                 <tr className="bg-emerald-900/35 font-semibold">
                   <td className="py-2.5 px-4 font-sans text-amber-200">
-                    Hand Earned Total
+                    Hand Captured Total
                   </td>
                   <td className="py-2.5 px-4 text-right text-amber-200">
                     {formatMoney(ns.totalEarned)}
@@ -190,18 +173,18 @@ export function RoundSummaryModal({
             </table>
           </div>
 
-          {/* Revealed Buried Kitty Cards */}
+          {/* Revealed 3 Buried Nest Cards */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-2xl border border-amber-400/20 bg-emerald-950/50 px-4 py-3">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                Revealed Kitty Burial
+                Revealed 3-Card Nest
               </p>
               <p className="text-xs text-emerald-100/75 mt-0.5">
-                Buried by {declarerName} — counted toward Team{' '}
+                Discarded by {declarerName} — Money cards counted for Team{' '}
                 {summary.declaringTeam}.
               </p>
             </div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               {summary.buriedCards.map((card) => (
                 <BanknoteCard key={card.id} card={card} size="sm" />
               ))}

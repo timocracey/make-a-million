@@ -4,6 +4,7 @@ import {
   formatShortMoney,
   formatTrumpLabel,
   getTeam,
+  SUIT_META,
   type RoomView,
   type SanitizedGameState,
 } from '../types/game.ts';
@@ -24,6 +25,7 @@ export function TopScoreboard({
   const myTeam = room.mySeat ? getTeam(room.mySeat) : 'NS';
   const nsPct = Math.max(0, Math.min(100, (game.scores.NS / 1_000_000) * 100));
   const ewPct = Math.max(0, Math.min(100, (game.scores.EW / 1_000_000) * 100));
+  const trump = game.contract?.trumpSuit ?? null;
 
   return (
     <header className="w-full border-b border-amber-400/25 bg-[#051a11]/95 backdrop-blur-md px-3 sm:px-5 py-2.5 shadow-lg">
@@ -52,7 +54,7 @@ export function TopScoreboard({
             <p className="text-[11px] text-emerald-200/70">
               Hand #{game.handNumber}
               {game.phase === 'playing' && game.currentTrick
-                ? ` • Trick ${game.currentTrick.trickNumber} / 12`
+                ? ` • Trick ${game.currentTrick.trickNumber} / 13`
                 : ` • ${game.phase.replaceAll('_', ' ')}`}
             </p>
           </div>
@@ -60,7 +62,6 @@ export function TopScoreboard({
 
         {/* Center: Cumulative Team Scores toward $1,000,000 */}
         <div className="flex items-center gap-2.5 sm:gap-4 flex-1 justify-center max-w-xl">
-          {/* Team N/S */}
           <div
             className={`flex-1 min-w-[130px] rounded-xl border px-3 py-1.5 ${
               myTeam === 'NS'
@@ -94,7 +95,6 @@ export function TopScoreboard({
             <span>$1M</span>
           </div>
 
-          {/* Team E/W */}
           <div
             className={`flex-1 min-w-[130px] rounded-xl border px-3 py-1.5 ${
               myTeam === 'EW'
@@ -131,10 +131,16 @@ export function TopScoreboard({
               <p className="text-[10px] uppercase tracking-wider text-amber-300/80 font-semibold leading-none">
                 Contract ({game.contract.declaringTeam})
               </p>
-              <p className="font-ledger text-xs font-bold text-amber-100 mt-0.5">
-                {formatShortMoney(game.contract.bidAmount)} •{' '}
+              <p className="font-ledger text-xs font-bold text-amber-100 mt-0.5 flex items-center justify-end gap-1.5">
+                <span>{formatShortMoney(game.contract.bidAmount)}</span>
+                <span>•</span>
+                {trump && trump !== 'no_trump' && (
+                  <span
+                    className={`inline-block w-2.5 h-2.5 rounded-full ${SUIT_META[trump].swatchClass} ring-1 ring-white/50`}
+                  />
+                )}
                 <span className="text-amber-300">
-                  {formatTrumpLabel(game.contract.trumpSuit)}
+                  {formatTrumpLabel(trump)}
                 </span>
               </p>
             </div>

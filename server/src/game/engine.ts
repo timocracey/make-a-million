@@ -1,6 +1,6 @@
 import {
   DEFAULT_GAME_CONFIG,
-  getCardPoints,
+  getCardMoneyValue,
   validateGameConfig,
 } from './config.js';
 import {
@@ -57,24 +57,48 @@ export function getNextSeat(seat: Seat): Seat {
   return SEATS[(idx + 1) % SEATS.length];
 }
 
+export function isTiger(card: Card): boolean {
+  return card.kind === 'special' && card.special === 'tiger';
+}
+
+export function isBull(card: Card): boolean {
+  return card.kind === 'special' && card.special === 'bull';
+}
+
+export function isBear(card: Card): boolean {
+  return card.kind === 'special' && card.special === 'bear';
+}
+
+export function isBullOrBear(card: Card): boolean {
+  return isBull(card) || isBear(card);
+}
+
 export function createDeck(
   config: GameConfig = DEFAULT_GAME_CONFIG,
 ): Card[] {
   const deck: Card[] = [];
 
   for (const suit of config.suits) {
-    for (const denomination of config.denominations) {
+    for (const rankSpec of config.ranks) {
       deck.push({
-        id: `${suit}-${denomination}`,
+        id: `${suit}-${rankSpec.id}`,
         kind: 'suited',
         suit,
-        denomination,
+        rank: rankSpec.id,
+        rankOrder: rankSpec.rankOrder,
+        moneyValue: rankSpec.moneyValue,
       });
     }
   }
 
-  deck.push({ id: 'bull-1', kind: 'bull', bullIndex: 1 });
-  deck.push({ id: 'bull-2', kind: 'bull', bullIndex: 2 });
+  for (const special of config.specialCards) {
+    deck.push({
+      id: special,
+      kind: 'special',
+      special,
+      moneyValue: 0,
+    });
+  }
 
   return deck;
 }
@@ -95,22 +119,27 @@ export function shuffleDeck(
 
 export function sortHand(cards: readonly Card[]): Card[] {
   const suitOrder: Record<string, number> = {
-    spades: 0,
-    hearts: 1,
-    clubs: 2,
-    diamonds: 3,
+    red: 0,
+    yellow: 1,
+    black: 2,
+    green: 3,
+  };
+  const specialOrder: Record<string, number> = {
+    tiger: 0,
+    bull: 1,
+    bear: 2,
   };
 
   return [...cards].sort((a, b) => {
-    if (a.kind === 'bull' && b.kind === 'bull') {
-      return a.bullIndex - b.bullIndex;
+    if (a.kind === 'special' && b.kind === 'special') {
+      return specialOrder[a.special] - specialOrder[b.special];
     }
-    if (a.kind === 'bull') return 1;
-    if (b.kind === 'bull') return -1;
+    if (a.kind === 'special') return 1;
+    if (b.kind === 'special') return -1;
     if (a.suit !== b.suit) {
       return suitOrder[a.suit] - suitOrder[b.suit];
     }
-    return b.denomination - a.denomination;
+    return b.rankOrder - a.rankOrder;
   });
 }
 
@@ -118,9 +147,11 @@ function dealCards(
   config: GameConfig,
   rng: Rng,
   deckOverride?: readonly Card[],
-): { hands: Record<Seat, Card[]>; kitty: Card[] } {
-  const deck = deckOverride ? [...deckOverride] : shuffleDeck(createDeck(config), rng);
-  const expectedSize = config.handSize * SEATS.length + config.kittySize;
+): { hands: Record<Seat, Card[]>; nest: Card[] } {
+  const deck = deckOverride
+    ? [...deckOverride]
+    : shuffleDeck(createDeck(config), rng);
+  const expectedSize = config.handSize * SEATS.length + config.nestSize;
   if (deck.length !== expectedSize) {
     throw new GameError(
       'INVALID_DECK_SIZE',
@@ -141,8 +172,8 @@ function dealCards(
     cursor += config.handSize;
   }
 
-  const kitty = deck.slice(cursor, cursor + config.kittySize);
-  return { hands, kitty };
+  const nest = deck.slice(cursor, cursor + config.nestSize);
+  return { hands, nest };
 }
 
 function createInitialBiddingState(): BiddingState {
@@ -167,7 +198,7 @@ export function createGame(options: CreateGameOptions = {}): GameState {
 
   const dealer = options.dealer ?? 'north';
   const rng = options.rng ?? Math.random;
-  const { hands, kitty } = dealCards(config, rng, options.deckOverride);
+  const { hands, nest } = dealCards(config, rng, options.deckOverride);
 
   return {
     config,
@@ -177,7 +208,7 @@ export function createGame(options: CreateGameOptions = {}): GameState {
     dealer,
     currentTurn: getNextSeat(dealer),
     hands,
-    kitty,
+    nest,
     buriedCards: [],
     bidding: createInitialBiddingState(),
     contract: null,
@@ -204,7 +235,7 @@ export function startNextHand(
   }
 
   const nextDealer = getNextSeat(state.dealer);
-  const { hands, kitty } = dealCards(state.config, rng, deckOverride);
+  const { hands, nest } = dealCards(state.config, rng, deckOverride);
 
   return {
     ...state,
@@ -214,7 +245,7 @@ export function startNextHand(
     dealer: nextDealer,
     currentTurn: getNextSeat(nextDealer),
     hands,
-    kitty,
+    nest,
     buriedCards: [],
     bidding: createInitialBiddingState(),
     contract: null,
@@ -229,11 +260,11 @@ export function getValidBidBounds(state: GameState): BidBounds | null {
     return null;
   }
 
-  const { minBid, maxBid, bidIncrement } = state.config;
+  const { minBid, maxBid, minBidRaise, bidMultiple } = state.config;
   const nextMin =
     state.bidding.highestBid === null
       ? minBid
-      : state.bidding.highestBid + bidIncrement;
+      : state.bidding.highestBid + minBidRaise;
 
   if (nextMin > maxBid) {
     return null;
@@ -242,7 +273,8 @@ export function getValidBidBounds(state: GameState): BidBounds | null {
   return {
     min: nextMin,
     max: maxBid,
-    increment: bidIncrement,
+    minRaise: minBidRaise,
+    multiple: bidMultiple,
   };
 }
 
@@ -296,11 +328,11 @@ export function placeBid(
     !Number.isInteger(amount) ||
     amount < bounds.min ||
     amount > bounds.max ||
-    (amount - state.config.minBid) % state.config.bidIncrement !== 0
+    amount % bounds.multiple !== 0
   ) {
     throw new GameError(
       'INVALID_BID_AMOUNT',
-      `Bid $${amount.toLocaleString()} is invalid. Must be between $${bounds.min.toLocaleString()} and $${bounds.max.toLocaleString()} in increments of $${bounds.increment.toLocaleString()}.`,
+      `Bid $${amount.toLocaleString()} is invalid. Must be between $${bounds.min.toLocaleString()} and $${bounds.max.toLocaleString()}, divisible by $${bounds.multiple.toLocaleString()} (minimum raise $${bounds.minRaise.toLocaleString()}).`,
     );
   }
 
@@ -311,9 +343,8 @@ export function placeBid(
     history: [...state.bidding.history, { seat, type: 'bid', amount }],
   };
 
-  // If 3 others had already passed (shouldn't happen before this bid, but guarded), award contract
-  if (nextBidding.passedSeats.length === 3) {
-    return awardContractAndGrantKitty(state, nextBidding);
+  if (nextBidding.passedSeats.length === SEATS.length - 1) {
+    return awardContractAndGrantNest(state, nextBidding);
   }
 
   const nextTurn = findNextActiveBidder(seat, nextBidding.passedSeats);
@@ -353,10 +384,10 @@ export function passBid(
     history: [...state.bidding.history, { seat, type: 'pass' }],
   };
 
-  // All 4 passed without any bid -> redeal with next dealer clockwise
+  // All 4 passed without any bid -> redeal and rotate dealer clockwise
   if (passedSeats.length === SEATS.length && nextBidding.highestBidder === null) {
     const nextDealer = getNextSeat(state.dealer);
-    const { hands, kitty } = dealCards(state.config, redealRng, redealDeckOverride);
+    const { hands, nest } = dealCards(state.config, redealRng, redealDeckOverride);
     return {
       ...state,
       phase: 'bidding',
@@ -364,7 +395,7 @@ export function passBid(
       dealer: nextDealer,
       currentTurn: getNextSeat(nextDealer),
       hands,
-      kitty,
+      nest,
       buriedCards: [],
       bidding: createInitialBiddingState(),
       contract: null,
@@ -373,7 +404,7 @@ export function passBid(
 
   // 3 players passed and a high bidder exists -> contract won!
   if (passedSeats.length === SEATS.length - 1 && nextBidding.highestBidder !== null) {
-    return awardContractAndGrantKitty(state, nextBidding);
+    return awardContractAndGrantNest(state, nextBidding);
   }
 
   const nextTurn = findNextActiveBidder(seat, passedSeats);
@@ -384,25 +415,25 @@ export function passBid(
   };
 }
 
-function awardContractAndGrantKitty(
+function awardContractAndGrantNest(
   state: GameState,
   bidding: BiddingState,
 ): GameState {
   const declarer = bidding.highestBidder!;
   const bidAmount = bidding.highestBid!;
 
-  const updatedHand = sortHand([...state.hands[declarer], ...state.kitty]);
+  const updatedHand = sortHand([...state.hands[declarer], ...state.nest]);
 
   return {
     ...state,
-    phase: 'kitty_and_trump',
+    phase: 'nest_and_trump',
     currentTurn: declarer,
     bidding,
     hands: {
       ...state.hands,
       [declarer]: updatedHand,
     },
-    kitty: [],
+    nest: [],
     contract: {
       declarer,
       declaringTeam: getTeam(declarer),
@@ -412,37 +443,34 @@ function awardContractAndGrantKitty(
   };
 }
 
-export function resolveKittyAndTrump(
+export function resolveNestAndTrump(
   state: GameState,
   seat: Seat,
   buryCardIds: readonly string[],
   trumpSuit: TrumpSuit,
 ): GameState {
-  if (state.phase !== 'kitty_and_trump') {
+  if (state.phase !== 'nest_and_trump') {
     throw new GameError(
       'INVALID_PHASE',
-      `Cannot bury kitty cards or name trump during phase "${state.phase}".`,
+      `Cannot bury Nest cards or name trump during phase "${state.phase}".`,
     );
   }
   if (!state.contract || state.contract.declarer !== seat || state.currentTurn !== seat) {
     throw new GameError(
       'NOT_DECLARER',
-      `Only the high bidder (${state.contract?.declarer}) may resolve the kitty and select trump.`,
+      `Only the high bidder (${state.contract?.declarer}) may resolve the Nest and select trump.`,
     );
   }
-  if (
-    trumpSuit !== 'no_trump' &&
-    !state.config.suits.includes(trumpSuit)
-  ) {
+  if (trumpSuit !== 'no_trump' && !state.config.suits.includes(trumpSuit)) {
     throw new GameError(
       'INVALID_TRUMP_SUIT',
       `Invalid trump suit "${trumpSuit}".`,
     );
   }
-  if (buryCardIds.length !== state.config.kittySize) {
+  if (buryCardIds.length !== state.config.nestSize) {
     throw new GameError(
       'INVALID_BURY_COUNT',
-      `Must bury exactly ${state.config.kittySize} cards, got ${buryCardIds.length}.`,
+      `Must discard exactly ${state.config.nestSize} cards to the Nest, got ${buryCardIds.length}.`,
     );
   }
 
@@ -450,7 +478,7 @@ export function resolveKittyAndTrump(
   if (uniqueIds.size !== buryCardIds.length) {
     throw new GameError(
       'DUPLICATE_BURY_CARD',
-      'Cannot bury the same card twice.',
+      'Cannot discard the same card twice.',
     );
   }
 
@@ -494,20 +522,33 @@ export function resolveKittyAndTrump(
 
 /**
  * Effective suit of a card for follow-suit rules:
- * - Bull cards count as the highest trumps, so when a trump suit is active
- *   they belong to that trump suit; in No Trump, Bulls form their own trump suit ('bull').
- * - Suited cards belong to their printed suit.
+ * - Suited cards belong to their color suit (red, yellow, black, green).
+ * - Tiger belongs to the Trump suit (or 'tiger_trump' in No Trump).
+ * - Bull and Bear have NO color suit (return null).
  */
 export function getEffectiveSuit(
   card: Card,
   trumpSuit: TrumpSuit,
-): EffectiveSuit {
-  if (card.kind === 'bull') {
-    return trumpSuit === 'no_trump' ? 'bull' : trumpSuit;
+): EffectiveSuit | null {
+  if (card.kind === 'suited') {
+    return card.suit;
   }
-  return card.suit;
+  if (card.special === 'tiger') {
+    return trumpSuit === 'no_trump' ? 'tiger_trump' : trumpSuit;
+  }
+  return null;
 }
 
+/**
+ * Legal card validation:
+ * - On lead: Bull and Bear cannot be led unless the player holds ONLY Bull/Bear.
+ * - When following: find the led effective suit (the first non-Bull/Bear play).
+ *   - If no suit has been established yet (forced Bull/Bear lead): same lead rule applies.
+ *   - Otherwise, if the player holds any card matching the led effective suit
+ *     (including Tiger when Trump is led), they MUST play one of those cards.
+ *   - If void in the led effective suit, they may play ANY card in hand
+ *     (including Tiger, Trump, Bull, Bear, or off-suit).
+ */
 export function getLegalCards(state: GameState, seat: Seat): readonly Card[] {
   if (
     state.phase !== 'playing' ||
@@ -519,12 +560,25 @@ export function getLegalCards(state: GameState, seat: Seat): readonly Card[] {
   }
 
   const hand = state.hands[seat];
-  if (state.currentTrick.plays.length === 0) {
-    return hand;
+  if (hand.length === 0) {
+    return [];
   }
 
   const trumpSuit = state.contract.trumpSuit;
-  const ledSuit = getEffectiveSuit(state.currentTrick.plays[0].card, trumpSuit);
+
+  // Find the first card that establishes a suit (ignores forced Bull/Bear leads)
+  const firstSuitPlay = state.currentTrick.plays.find(
+    (p) => getEffectiveSuit(p.card, trumpSuit) !== null,
+  );
+
+  if (!firstSuitPlay) {
+    // Leading (or following a forced Bull/Bear lead where no suit is established yet):
+    // Cannot lead Bull or Bear unless no other cards remain in hand.
+    const nonBullBear = hand.filter((c) => !isBullOrBear(c));
+    return nonBullBear.length > 0 ? nonBullBear : hand;
+  }
+
+  const ledSuit = getEffectiveSuit(firstSuitPlay.card, trumpSuit)!;
   const matchingSuit = hand.filter(
     (card) => getEffectiveSuit(card, trumpSuit) === ledSuit,
   );
@@ -533,63 +587,115 @@ export function getLegalCards(state: GameState, seat: Seat): readonly Card[] {
 }
 
 /**
- * Determines the winner of a completed trick (or partial trick for AI evaluation).
- * Precedence:
- *   1. Bull cards are the highest trumps. If both Bulls are played in the same
- *      trick, the SECOND Bull played wins the trick.
- *   2. If a trump suit is named and at least one suited trump is played, the
- *      highest denomination suited trump wins.
- *   3. Otherwise, the highest denomination card of the led suit wins.
+ * Determines the winner of a trick.
+ * Rules:
+ *   1. Neither Bull nor Bear can EVER win a trick.
+ *   2. Tiger always wins if played (even in No Trump).
+ *   3. Otherwise, highest rankOrder Trump color card wins (when trump is named).
+ *   4. Otherwise, highest rankOrder card of the led color suit wins.
  */
 export function determineTrickWinner(
   plays: readonly PlayedCard[],
   trumpSuit: TrumpSuit,
 ): PlayedCard {
-  if (plays.length === 0) {
+  const eligible = plays.filter((p) => !isBullOrBear(p.card));
+  if (eligible.length === 0) {
     throw new GameError(
-      'EMPTY_TRICK',
-      'Cannot determine the winner of an empty trick.',
+      'NO_ELIGIBLE_WINNER',
+      'Trick has no eligible winning card (only Bull/Bear played).',
     );
   }
 
-  // 1. Bulls beat everything; second Bull played wins if both are present
-  const bullPlays = plays.filter((p) => p.card.kind === 'bull');
-  if (bullPlays.length > 0) {
-    return bullPlays[bullPlays.length - 1];
+  // 1. Tiger always beats everything (even in No Trump)
+  const tigerPlay = eligible.find((p) => isTiger(p.card));
+  if (tigerPlay) {
+    return tigerPlay;
   }
 
-  // 2. Suited trumps (when trump suit is named)
+  // 2. Highest suited Trump card
   if (trumpSuit !== 'no_trump') {
-    const suitedTrumps = plays.filter(
+    const suitedTrumps = eligible.filter(
       (p) => p.card.kind === 'suited' && p.card.suit === trumpSuit,
     );
     if (suitedTrumps.length > 0) {
       return suitedTrumps.reduce((best, current) =>
         current.card.kind === 'suited' &&
         best.card.kind === 'suited' &&
-        current.card.denomination > best.card.denomination
+        current.card.rankOrder > best.card.rankOrder
           ? current
           : best,
       );
     }
   }
 
-  // 3. Highest card of the led suit (plays[0] must be suited because no Bulls were played)
-  const ledCard = plays[0].card;
-  if (ledCard.kind !== 'suited') {
-    return plays[0];
+  // 3. Highest card of the led color suit (first eligible card must be suited)
+  const ledPlay = eligible[0];
+  if (ledPlay.card.kind !== 'suited') {
+    return ledPlay;
   }
-  const ledSuit = ledCard.suit;
+  const ledColor = ledPlay.card.suit;
 
-  return plays
-    .filter((p) => p.card.kind === 'suited' && p.card.suit === ledSuit)
+  return eligible
+    .filter((p) => p.card.kind === 'suited' && p.card.suit === ledColor)
     .reduce((best, current) =>
       current.card.kind === 'suited' &&
       best.card.kind === 'suited' &&
-      current.card.denomination > best.card.denomination
+      current.card.rankOrder > best.card.rankOrder
         ? current
         : best,
     );
+}
+
+export interface TrickValueResult {
+  readonly rawMoneyPoints: number;
+  readonly hadBull: boolean;
+  readonly hadBear: boolean;
+  readonly multiplier: 0 | 1 | 2;
+  readonly effectiveValue: number;
+}
+
+/**
+ * Calculates the dollar value of a trick:
+ * - Sum Money cards ($40k, $30k, $15k, $10k, $5k).
+ * - If Bear is played -> $0 (Bear overrides Bull).
+ * - Else if Bull is played -> rawMoneyPoints * 2.
+ * - Else -> rawMoneyPoints.
+ */
+export function calculateTrickValue(
+  plays: readonly PlayedCard[],
+): TrickValueResult {
+  const rawMoneyPoints = plays.reduce(
+    (sum, p) => sum + getCardMoneyValue(p.card),
+    0,
+  );
+  const hadBull = plays.some((p) => isBull(p.card));
+  const hadBear = plays.some((p) => isBear(p.card));
+
+  if (hadBear) {
+    return {
+      rawMoneyPoints,
+      hadBull,
+      hadBear,
+      multiplier: 0,
+      effectiveValue: 0,
+    };
+  }
+  if (hadBull) {
+    return {
+      rawMoneyPoints,
+      hadBull,
+      hadBear,
+      multiplier: 2,
+      effectiveValue: rawMoneyPoints * 2,
+    };
+  }
+  return {
+    rawMoneyPoints,
+    hadBull,
+    hadBear,
+    multiplier: 1,
+    effectiveValue: rawMoneyPoints,
+  };
 }
 
 export function playCard(
@@ -597,7 +703,11 @@ export function playCard(
   seat: Seat,
   cardId: string,
 ): GameState {
-  if (state.phase !== 'playing' || !state.currentTrick || !state.contract?.trumpSuit) {
+  if (
+    state.phase !== 'playing' ||
+    !state.currentTrick ||
+    !state.contract?.trumpSuit
+  ) {
     throw new GameError(
       'INVALID_PHASE',
       `Cannot play a card during phase "${state.phase}".`,
@@ -621,13 +731,15 @@ export function playCard(
 
   const legalCards = getLegalCards(state, seat);
   if (!legalCards.some((c) => c.id === cardId)) {
-    const ledSuit = getEffectiveSuit(
-      state.currentTrick.plays[0].card,
-      state.contract.trumpSuit,
-    );
+    if (state.currentTrick.plays.length === 0 && isBullOrBear(card)) {
+      throw new GameError(
+        'CANNOT_LEAD_BULL_OR_BEAR',
+        `Cannot lead ${card.id} while holding other cards.`,
+      );
+    }
     throw new GameError(
-      'MUST_FOLLOW_SUIT',
-      `Seat ${seat} must follow suit (${ledSuit}) and cannot play "${cardId}".`,
+      'ILLEGAL_CARD_PLAY',
+      `Seat ${seat} cannot legally play "${cardId}" on this trick.`,
     );
   }
 
@@ -662,10 +774,7 @@ export function playCard(
   );
   const winner = winningPlay.seat;
   const winnerTeam = getTeam(winner);
-  const trickCardPoints = updatedPlays.reduce(
-    (sum, p) => sum + getCardPoints(p.card, state.config),
-    0,
-  );
+  const valueResult = calculateTrickValue(updatedPlays);
 
   const completedTrick: CompletedTrick = {
     trickNumber: state.currentTrick.trickNumber,
@@ -673,7 +782,11 @@ export function playCard(
     plays: updatedPlays,
     winner,
     winnerTeam,
-    cardPoints: trickCardPoints,
+    rawMoneyPoints: valueResult.rawMoneyPoints,
+    hadBull: valueResult.hadBull,
+    hadBear: valueResult.hadBear,
+    multiplier: valueResult.multiplier,
+    cardPoints: valueResult.effectiveValue,
   };
 
   const updatedCompletedTricks = [...state.completedTricks, completedTrick];
@@ -702,7 +815,7 @@ export function playCard(
     };
   }
 
-  // 12th trick finished -> score the hand
+  // 13th trick finished -> score the hand
   return scoreCompletedHand({
     ...state,
     hands: updatedHands,
@@ -718,47 +831,29 @@ function scoreCompletedHand(state: GameState): GameState {
   const declaringTeam = contract.declaringTeam;
   const defendingTeam = getOpposingTeam(declaringTeam);
 
-  const lastTrick = state.completedTricks[state.completedTricks.length - 1];
-  const lastTrickWinner = lastTrick.winner;
-  const lastTrickWinnerTeam = lastTrick.winnerTeam;
+  const capturedByTeam: Record<Team, number> = { NS: 0, EW: 0 };
+  for (const trick of state.completedTricks) {
+    capturedByTeam[trick.winnerTeam] += trick.cardPoints;
+  }
 
-  const capturedPointsNS = state.capturedCards.NS.reduce(
-    (sum, c) => sum + getCardPoints(c, state.config),
-    0,
-  );
-  const capturedPointsEW = state.capturedCards.EW.reduce(
-    (sum, c) => sum + getCardPoints(c, state.config),
-    0,
-  );
-  const buriedKittyPoints = state.buriedCards.reduce(
-    (sum, c) => sum + getCardPoints(c, state.config),
+  const buriedNestMoney = state.buriedCards.reduce(
+    (sum, c) => sum + getCardMoneyValue(c),
     0,
   );
 
-  const capturedByTeam: Record<Team, number> = {
-    NS: capturedPointsNS,
-    EW: capturedPointsEW,
-  };
-  const kittyByTeam: Record<Team, number> = {
-    NS: declaringTeam === 'NS' ? buriedKittyPoints : 0,
-    EW: declaringTeam === 'EW' ? buriedKittyPoints : 0,
-  };
-  const lastTrickBonusByTeam: Record<Team, number> = {
-    NS: lastTrickWinnerTeam === 'NS' ? state.config.lastTrickBonus : 0,
-    EW: lastTrickWinnerTeam === 'EW' ? state.config.lastTrickBonus : 0,
+  const nestByTeam: Record<Team, number> = {
+    NS: declaringTeam === 'NS' ? buriedNestMoney : 0,
+    EW: declaringTeam === 'EW' ? buriedNestMoney : 0,
   };
 
   const earnedByTeam: Record<Team, number> = {
-    NS: capturedByTeam.NS + kittyByTeam.NS + lastTrickBonusByTeam.NS,
-    EW: capturedByTeam.EW + kittyByTeam.EW + lastTrickBonusByTeam.EW,
+    NS: capturedByTeam.NS + nestByTeam.NS,
+    EW: capturedByTeam.EW + nestByTeam.EW,
   };
 
   const madeBid = earnedByTeam[declaringTeam] >= contract.bidAmount;
 
-  const deltaByTeam: Record<Team, number> = {
-    NS: 0,
-    EW: 0,
-  };
+  const deltaByTeam: Record<Team, number> = { NS: 0, EW: 0 };
   deltaByTeam[declaringTeam] = madeBid
     ? earnedByTeam[declaringTeam]
     : -contract.bidAmount;
@@ -778,22 +873,18 @@ function scoreCompletedHand(state: GameState): GameState {
     bidAmount: contract.bidAmount,
     trumpSuit: contract.trumpSuit!,
     madeBid,
-    lastTrickWinner,
-    lastTrickWinnerTeam,
     buriedCards: state.buriedCards,
     breakdown: {
       NS: {
-        capturedCardPoints: capturedByTeam.NS,
-        buriedKittyPoints: kittyByTeam.NS,
-        lastTrickBonus: lastTrickBonusByTeam.NS,
+        capturedTrickPoints: capturedByTeam.NS,
+        buriedNestPoints: nestByTeam.NS,
         totalEarned: earnedByTeam.NS,
         scoreDelta: deltaByTeam.NS,
         cumulativeScoreAfter: newScores.NS,
       },
       EW: {
-        capturedCardPoints: capturedByTeam.EW,
-        buriedKittyPoints: kittyByTeam.EW,
-        lastTrickBonus: lastTrickBonusByTeam.EW,
+        capturedTrickPoints: capturedByTeam.EW,
+        buriedNestPoints: nestByTeam.EW,
         totalEarned: earnedByTeam.EW,
         scoreDelta: deltaByTeam.EW,
         cumulativeScoreAfter: newScores.EW,
@@ -825,17 +916,10 @@ function determineGameWinner(
   const nsReached = scores.NS >= winningScore;
   const ewReached = scores.EW >= winningScore;
 
-  if (!nsReached && !ewReached) {
-    return null;
-  }
-  if (nsReached && !ewReached) {
-    return 'NS';
-  }
-  if (ewReached && !nsReached) {
-    return 'EW';
-  }
+  if (!nsReached && !ewReached) return null;
+  if (nsReached && !ewReached) return 'NS';
+  if (ewReached && !nsReached) return 'EW';
 
-  // Both teams reached winningScore on the same hand: higher score wins; exact tie goes to declarers
   if (scores.NS > scores.EW) return 'NS';
   if (scores.EW > scores.NS) return 'EW';
   return declaringTeam;

@@ -1,6 +1,6 @@
 import {
   formatShortMoney,
-  getCardPointValue,
+  RANK_SHORT_LABEL,
   SUIT_META,
   type Card,
 } from '../types/game.ts';
@@ -18,9 +18,49 @@ interface BanknoteCardProps {
 
 const SIZE_CLASSES: Record<'sm' | 'md' | 'lg', string> = {
   sm: 'w-[66px] h-[96px] rounded-lg',
-  md: 'w-[84px] h-[122px] sm:w-[92px] sm:h-[134px] rounded-xl',
+  md: 'w-[82px] h-[120px] sm:w-[90px] sm:h-[132px] rounded-xl',
   lg: 'w-[96px] h-[140px] sm:w-[106px] sm:h-[154px] rounded-xl',
 };
+
+function TigerEmblemSvg({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 64 52"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Ears */}
+      <path
+        d="M15 17L12 7L23 12M49 17L52 7L41 12"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+      {/* Head shield */}
+      <path
+        d="M16 17L32 11L48 17L45 36L32 45L19 36L16 17Z"
+        fill="currentColor"
+        fillOpacity="0.22"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+      {/* Crown stripes */}
+      <path
+        d="M27 14L32 20L37 14M21 24L26 26M43 24L38 26"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+      {/* Eyes & nose */}
+      <circle cx="26" cy="27" r="2" fill="currentColor" />
+      <circle cx="38" cy="27" r="2" fill="currentColor" />
+      <path d="M29 34H35L32 38L29 34Z" fill="currentColor" />
+    </svg>
+  );
+}
 
 function BullEmblemSvg({ className }: { className?: string }) {
   return (
@@ -31,14 +71,12 @@ function BullEmblemSvg({ className }: { className?: string }) {
       className={className}
       aria-hidden="true"
     >
-      {/* Sweeping horns */}
       <path
         d="M8 10C10 21 18 24 24 22M56 10C54 21 46 24 40 22"
         stroke="currentColor"
         strokeWidth="4.2"
         strokeLinecap="round"
       />
-      {/* Bull head */}
       <path
         d="M21 19L32 14L43 19L40 35L32 42L24 35L21 19Z"
         fill="currentColor"
@@ -47,17 +85,38 @@ function BullEmblemSvg({ className }: { className?: string }) {
         strokeWidth="2.5"
         strokeLinejoin="round"
       />
-      {/* Brow & eyes */}
       <circle cx="27" cy="25" r="1.8" fill="currentColor" />
       <circle cx="37" cy="25" r="1.8" fill="currentColor" />
-      {/* Nose ring */}
-      <circle
-        cx="32"
-        cy="39.5"
-        r="3.2"
-        stroke="#fbbf24"
-        strokeWidth="2"
+      <circle cx="32" cy="39.5" r="3.2" stroke="#fbbf24" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function BearEmblemSvg({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 64 52"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Round bear ears */}
+      <circle cx="17" cy="14" r="6" stroke="currentColor" strokeWidth="2.8" fill="currentColor" fillOpacity="0.18" />
+      <circle cx="47" cy="14" r="6" stroke="currentColor" strokeWidth="2.8" fill="currentColor" fillOpacity="0.18" />
+      {/* Broad head */}
+      <path
+        d="M15 24C15 15 22 11 32 11C42 11 49 15 49 24C49 36 42 44 32 44C22 44 15 36 15 24Z"
+        fill="currentColor"
+        fillOpacity="0.2"
+        stroke="currentColor"
+        strokeWidth="2.5"
       />
+      {/* Eyes & snout */}
+      <circle cx="25" cy="24" r="2" fill="currentColor" />
+      <circle cx="39" cy="24" r="2" fill="currentColor" />
+      <ellipse cx="32" cy="33" rx="7" ry="5" stroke="currentColor" strokeWidth="2" />
+      <path d="M29 31H35L32 34L29 31Z" fill="currentColor" />
     </svg>
   );
 }
@@ -68,11 +127,10 @@ export function BanknoteCard({
   playable = false,
   dimmed = false,
   selected = false,
-  selectedLabel = 'BURY',
+  selectedLabel = 'NEST',
   animatePlay = false,
   onClick,
 }: BanknoteCardProps) {
-  const points = getCardPointValue(card);
   const interactive = Boolean(onClick) && !dimmed;
 
   const stateClasses = [
@@ -92,20 +150,77 @@ export function BanknoteCard({
     .filter(Boolean)
     .join(' ');
 
-  if (card.kind === 'bull') {
-    const roman = card.bullIndex === 1 ? 'I' : 'II';
+  // 3 Special Cards: Tiger, Bull (2x), Bear ($0)
+  if (card.kind === 'special') {
+    const specialMeta = {
+      tiger: {
+        title: 'TIGER',
+        badge: 'TRUMP #1',
+        footer: 'Beats All',
+        paperClass: 'tiger-paper border-amber-400 text-amber-200',
+        frameClass: 'border-amber-400/50',
+        badgeClass: 'bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950',
+        emblem: (
+          <TigerEmblemSvg
+            className={
+              size === 'sm'
+                ? 'w-9 h-8 text-amber-300'
+                : 'w-12 h-10 text-amber-300 drop-shadow-[0_2px_6px_rgba(251,191,36,0.4)]'
+            }
+          />
+        ),
+        aria: 'Tiger — Highest Trump ($0)',
+      },
+      bull: {
+        title: 'BULL',
+        badge: '2× TRICK',
+        footer: 'Doubles $',
+        paperClass: 'bull-paper border-amber-400 text-amber-100',
+        frameClass: 'border-amber-300/45',
+        badgeClass: 'bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950',
+        emblem: (
+          <BullEmblemSvg
+            className={
+              size === 'sm'
+                ? 'w-9 h-7 text-amber-300'
+                : 'w-12 h-9 text-amber-300 drop-shadow-[0_2px_6px_rgba(251,191,36,0.4)]'
+            }
+          />
+        ),
+        aria: 'Bull — Doubles trick Money value (2x, cannot win)',
+      },
+      bear: {
+        title: 'BEAR',
+        badge: '$0 CANCEL',
+        footer: 'Wipes $0',
+        paperClass: 'bear-paper border-slate-300/80 text-slate-100',
+        frameClass: 'border-slate-300/35',
+        badgeClass: 'bg-rose-500 text-white',
+        emblem: (
+          <BearEmblemSvg
+            className={
+              size === 'sm'
+                ? 'w-9 h-8 text-slate-200'
+                : 'w-12 h-10 text-slate-200 drop-shadow-[0_2px_6px_rgba(148,163,184,0.4)]'
+            }
+          />
+        ),
+        aria: 'Bear — Cancels trick Money value to $0 (overrides Bull, cannot win)',
+      },
+    }[card.special];
+
     return (
       <button
         type="button"
         disabled={!interactive}
         onClick={interactive ? onClick : undefined}
-        className={`relative select-none overflow-hidden border-2 border-amber-400 bull-paper text-amber-200 transition-all duration-150 flex flex-col justify-between p-1.5 text-left ${stateClasses}`}
-        aria-label={`Bull ${roman} (${formatShortMoney(points)} points)`}
+        className={`relative select-none overflow-hidden border-2 ${specialMeta.paperClass} transition-all duration-150 flex flex-col justify-between p-1.5 text-left ${stateClasses}`}
+        aria-label={specialMeta.aria}
       >
-        {/* Inner engraved frame */}
-        <div className="pointer-events-none absolute inset-[3px] rounded-[7px] border border-amber-400/50" />
+        <div
+          className={`pointer-events-none absolute inset-[3px] rounded-[7px] border ${specialMeta.frameClass}`}
+        />
 
-        {/* Selected ribbon */}
         {selected && (
           <div className="absolute top-1.5 inset-x-0 z-20 flex justify-center">
             <span className="rounded-full bg-amber-300 px-2 py-0.5 text-[9px] font-black tracking-widest text-emerald-950 shadow">
@@ -114,52 +229,37 @@ export function BanknoteCard({
           </div>
         )}
 
-        {/* Top-left corner */}
-        <div className="relative z-10 flex items-start justify-between leading-none">
-          <div className="flex flex-col items-center">
-            <span className="font-banknote text-[11px] sm:text-xs font-extrabold tracking-tight text-amber-300">
-              BULL
-            </span>
-            <span className="font-ledger text-[9px] font-bold text-amber-200/80">
-              {roman}
-            </span>
-          </div>
-          {points > 0 && (
-            <span className="rounded-full bg-gradient-to-b from-amber-300 to-amber-500 px-1.5 py-0.5 font-ledger text-[8px] sm:text-[9px] font-extrabold text-amber-950 shadow-sm">
-              +{formatShortMoney(points)}
-            </span>
-          )}
+        <div className="relative z-10 flex items-start justify-between leading-none gap-0.5">
+          <span className="font-banknote text-[10px] sm:text-[11px] font-extrabold tracking-tight">
+            {specialMeta.title}
+          </span>
+          <span
+            className={`rounded-full px-1.5 py-[2px] font-ledger text-[7px] sm:text-[8px] font-extrabold shadow-sm shrink-0 ${specialMeta.badgeClass}`}
+          >
+            {specialMeta.badge}
+          </span>
         </div>
 
-        {/* Center Bull Crest */}
         <div className="relative z-10 flex flex-col items-center justify-center my-auto">
-          <BullEmblemSvg
-            className={
-              size === 'sm'
-                ? 'w-9 h-7 text-amber-300'
-                : 'w-12 h-9 sm:w-14 sm:h-10 text-amber-300 drop-shadow-[0_2px_6px_rgba(251,191,36,0.35)]'
-            }
-          />
-          <span className="mt-0.5 rounded bg-amber-400/15 border border-amber-400/40 px-1.5 py-[1px] text-[7px] sm:text-[8px] font-bold uppercase tracking-[0.14em] text-amber-200">
-            High Trump
-          </span>
+          {specialMeta.emblem}
         </div>
 
-        {/* Bottom-right corner */}
         <div className="relative z-10 flex items-end justify-between leading-none">
-          <span className="text-[7px] uppercase tracking-wider text-amber-300/70 font-semibold">
-            2nd Wins
+          <span className="text-[7px] uppercase tracking-wider opacity-80 font-semibold">
+            {specialMeta.footer}
           </span>
-          <span className="font-banknote text-[10px] font-extrabold text-amber-300 rotate-180">
-            BULL {roman}
+          <span className="font-banknote text-[9px] font-extrabold opacity-80 rotate-180">
+            {specialMeta.title}
           </span>
         </div>
       </button>
     );
   }
 
+  // Suited cards (Red, Yellow, Black, Green)
   const meta = SUIT_META[card.suit];
-  const denomShort = formatShortMoney(card.denomination);
+  const shortLabel = RANK_SHORT_LABEL[card.rank];
+  const isMoneyCard = card.moneyValue > 0;
 
   return (
     <button
@@ -167,85 +267,88 @@ export function BanknoteCard({
       disabled={!interactive}
       onClick={interactive ? onClick : undefined}
       className={`relative select-none overflow-hidden border-2 ${meta.borderClass} banknote-paper ${meta.textClass} transition-all duration-150 flex flex-col justify-between p-1.5 text-left ${stateClasses}`}
-      aria-label={`${denomShort} of ${meta.label}${points > 0 ? ` (${formatShortMoney(points)} points)` : ''}`}
+      aria-label={`${meta.label} ${shortLabel}${isMoneyCard ? ` (Money card worth ${formatShortMoney(card.moneyValue)})` : ''}`}
     >
-      {/* Inner banknote double hairline border */}
+      {/* Top color suit stripe */}
       <div
-        className={`pointer-events-none absolute inset-[3px] rounded-[7px] border ${meta.borderClass} opacity-45`}
+        className={`pointer-events-none absolute top-0 inset-x-0 h-[4px] ${meta.swatchClass}`}
+      />
+      {/* Inner engraved border */}
+      <div
+        className={`pointer-events-none absolute inset-[3px] rounded-[7px] border ${meta.borderClass} opacity-40`}
       />
 
-      {/* Selected ribbon */}
       {selected && (
-        <div className="absolute top-1.5 inset-x-0 z-20 flex justify-center">
+        <div className="absolute top-2 inset-x-0 z-20 flex justify-center">
           <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[9px] font-black tracking-widest text-emerald-950 shadow">
             {selectedLabel}
           </span>
         </div>
       )}
 
-      {/* Top row: denomination + gold point badge */}
-      <div className="relative z-10 flex items-start justify-between leading-none gap-0.5">
+      {/* Top row: Rank + Money badge (if Money card) */}
+      <div className="relative z-10 flex items-start justify-between leading-none gap-0.5 pt-0.5">
         <div className="flex flex-col items-start">
           <span
             className={`font-ledger font-extrabold tracking-tight ${
               size === 'sm' ? 'text-[10px]' : 'text-xs sm:text-[13px]'
             }`}
           >
-            {denomShort}
+            {shortLabel}
           </span>
           <span
-            className={
-              size === 'sm' ? 'text-xs leading-none' : 'text-sm leading-none'
-            }
-          >
-            {meta.symbol}
-          </span>
+            className={`mt-0.5 inline-block w-2.5 h-2.5 rounded-full ${meta.swatchClass} ring-1 ring-black/15`}
+          />
         </div>
 
-        {points > 0 && (
+        {isMoneyCard && (
           <span
-            title={`Worth ${formatShortMoney(points)} points`}
-            className="rounded-full border border-amber-700/40 bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 px-1.5 py-[2px] font-ledger text-[8px] sm:text-[9px] font-extrabold text-amber-950 shadow-sm shrink-0"
+            title={`Money Card: ${formatShortMoney(card.moneyValue)}`}
+            className="rounded-full border border-amber-700/40 bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 px-1.5 py-[2px] font-ledger text-[8px] font-extrabold text-amber-950 shadow-sm shrink-0"
           >
-            +{formatShortMoney(points)}
+            MONEY
           </span>
         )}
       </div>
 
-      {/* Center engraved banknote medallion */}
+      {/* Center Medallion */}
       <div className="relative z-10 flex flex-col items-center justify-center my-auto">
         <div
-          className={`flex flex-col items-center justify-center rounded-full border ${meta.borderClass} ${meta.bgSoftClass} ${
-            size === 'sm' ? 'w-10 h-10' : 'w-12 h-12 sm:w-14 sm:h-14'
+          className={`flex flex-col items-center justify-center rounded-full border-2 ${meta.borderClass} ${meta.bgSoftClass} ${
+            size === 'sm' ? 'w-10 h-10' : 'w-12 h-12 sm:w-[54px] sm:h-[54px]'
           }`}
         >
           <span
-            className={`leading-none ${
-              size === 'sm' ? 'text-lg' : 'text-2xl sm:text-[26px]'
+            className={`font-banknote font-extrabold leading-none ${
+              isMoneyCard
+                ? size === 'sm'
+                  ? 'text-[11px]'
+                  : 'text-sm sm:text-[15px]'
+                : size === 'sm'
+                  ? 'text-lg'
+                  : 'text-2xl'
             }`}
           >
-            {meta.symbol}
+            {shortLabel}
           </span>
-          <span className="font-banknote text-[8px] sm:text-[9px] font-bold tracking-tight opacity-85 -mt-0.5">
-            {denomShort}
+          <span className="text-[7px] uppercase tracking-wider font-bold opacity-75 mt-0.5">
+            {meta.label}
           </span>
         </div>
       </div>
 
-      {/* Bottom row: inverted corner denomination */}
+      {/* Bottom row */}
       <div className="relative z-10 flex items-end justify-between leading-none">
-        <span className="font-banknote text-[7px] uppercase tracking-widest opacity-55 font-semibold">
-          {meta.label.slice(0, 4)}
+        <span className="font-ledger text-[7px] uppercase tracking-wider opacity-60 font-semibold">
+          #{card.rankOrder}
         </span>
-        <div className="flex flex-col items-end rotate-180">
-          <span
-            className={`font-ledger font-extrabold tracking-tight ${
-              size === 'sm' ? 'text-[10px]' : 'text-[11px] sm:text-xs'
-            }`}
-          >
-            {denomShort}
-          </span>
-        </div>
+        <span
+          className={`font-ledger font-extrabold tracking-tight rotate-180 ${
+            size === 'sm' ? 'text-[10px]' : 'text-[11px] sm:text-xs'
+          }`}
+        >
+          {shortLabel}
+        </span>
       </div>
     </button>
   );

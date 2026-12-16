@@ -3,43 +3,49 @@ export type Seat = (typeof SEATS)[number];
 
 export type Team = 'NS' | 'EW';
 
-export const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'] as const;
+export const SUITS = ['red', 'yellow', 'black', 'green'] as const;
 export type Suit = (typeof SUITS)[number];
 
 export type TrumpSuit = Suit | 'no_trump';
 
-export type Denomination =
-  | 10_000
-  | 20_000
-  | 30_000
-  | 40_000
-  | 50_000
-  | 60_000
-  | 70_000
-  | 80_000
-  | 90_000
-  | 100_000
-  | 110_000
-  | 120_000;
+export type RankId =
+  | '40k'
+  | '30k'
+  | '15k'
+  | '11'
+  | '10k'
+  | '9'
+  | '8'
+  | '7'
+  | '5k'
+  | '4'
+  | '3'
+  | '2'
+  | '1';
+
+export type SpecialCardKind = 'tiger' | 'bull' | 'bear';
 
 export interface SuitedCard {
   readonly id: string;
   readonly kind: 'suited';
   readonly suit: Suit;
-  readonly denomination: Denomination;
+  readonly rank: RankId;
+  readonly rankOrder: number;
+  readonly moneyValue: number;
 }
 
-export interface BullCard {
-  readonly id: string;
-  readonly kind: 'bull';
-  readonly bullIndex: 1 | 2;
+export interface SpecialCard {
+  readonly id: SpecialCardKind;
+  readonly kind: 'special';
+  readonly special: SpecialCardKind;
+  readonly moneyValue: 0;
 }
 
-export type Card = SuitedCard | BullCard;
+export type Card = SuitedCard | SpecialCard;
 
 export type GamePhase =
   | 'bidding'
-  | 'kitty_and_trump'
+  | 'nest_and_trump'
   | 'playing'
   | 'hand_over'
   | 'game_over';
@@ -60,7 +66,8 @@ export interface BiddingState {
 export interface BidBounds {
   readonly min: number;
   readonly max: number;
-  readonly increment: number;
+  readonly minRaise: number;
+  readonly multiple: number;
 }
 
 export interface PlayedCard {
@@ -77,13 +84,16 @@ export interface ActiveTrick {
 export interface CompletedTrick extends ActiveTrick {
   readonly winner: Seat;
   readonly winnerTeam: Team;
+  readonly rawMoneyPoints: number;
+  readonly hadBull: boolean;
+  readonly hadBear: boolean;
+  readonly multiplier: 0 | 1 | 2;
   readonly cardPoints: number;
 }
 
 export interface TeamHandBreakdown {
-  readonly capturedCardPoints: number;
-  readonly buriedKittyPoints: number;
-  readonly lastTrickBonus: number;
+  readonly capturedTrickPoints: number;
+  readonly buriedNestPoints: number;
   readonly totalEarned: number;
   readonly scoreDelta: number;
   readonly cumulativeScoreAfter: number;
@@ -98,8 +108,6 @@ export interface HandScoreSummary {
   readonly bidAmount: number;
   readonly trumpSuit: TrumpSuit;
   readonly madeBid: boolean;
-  readonly lastTrickWinner: Seat;
-  readonly lastTrickWinnerTeam: Team;
   readonly buriedCards: readonly Card[];
   readonly breakdown: Record<Team, TeamHandBreakdown>;
 }
@@ -122,7 +130,7 @@ export interface SanitizedGameState {
   readonly mySeat: Seat | null;
   readonly myHand: readonly Card[];
   readonly handCounts: Readonly<Record<Seat, number>>;
-  readonly kittyCount: number;
+  readonly nestCount: number;
   readonly buriedCount: number;
   readonly bidding: BiddingState;
   readonly validBidBounds: BidBounds | null;
@@ -153,26 +161,24 @@ export interface RoomView {
   readonly game: SanitizedGameState | null;
 }
 
-export const CARD_POINT_MAP: Readonly<Record<Denomination, number>> = {
-  10_000: 10_000,
-  20_000: 20_000,
-  30_000: 0,
-  40_000: 40_000,
-  50_000: 50_000,
-  60_000: 0,
-  70_000: 0,
-  80_000: 0,
-  90_000: 0,
-  100_000: 100_000,
-  110_000: 0,
-  120_000: 0,
+export const RANK_SHORT_LABEL: Record<RankId, string> = {
+  '40k': '$40K',
+  '30k': '$30K',
+  '15k': '$15K',
+  '11': '11',
+  '10k': '$10K',
+  '9': '9',
+  '8': '8',
+  '7': '7',
+  '5k': '$5K',
+  '4': '4',
+  '3': '3',
+  '2': '2',
+  '1': '1',
 };
 
-export const BULL_POINT_VALUE = 10_000;
-
-export function getCardPointValue(card: Card): number {
-  if (card.kind === 'bull') return BULL_POINT_VALUE;
-  return CARD_POINT_MAP[card.denomination] ?? 0;
+export function getCardMoneyValue(card: Card): number {
+  return card.moneyValue;
 }
 
 export function getTeam(seat: Seat): Team {
@@ -204,11 +210,6 @@ export interface RotatedTableSeats {
   readonly right: Seat;
 }
 
-/**
- * Rotates the 4 compass seats so the local player always sits at the bottom,
- * their partner sits across at the top, and turns flow clockwise:
- * bottom -> left -> top -> right -> bottom.
- */
 export function getRotatedSeats(mySeat: Seat): RotatedTableSeats {
   const bottom = mySeat;
   const left = getNextSeat(bottom);
@@ -238,44 +239,44 @@ export const SUIT_META: Record<
   Suit,
   {
     label: string;
-    symbol: string;
+    swatchClass: string;
     textClass: string;
     borderClass: string;
     bgSoftClass: string;
-    badgeBgClass: string;
+    pillClass: string;
   }
 > = {
-  spades: {
-    label: 'Spades',
-    symbol: '♠',
+  red: {
+    label: 'Red',
+    swatchClass: 'bg-red-600',
+    textClass: 'text-red-700',
+    borderClass: 'border-red-600/80',
+    bgSoftClass: 'bg-red-600/12',
+    pillClass: 'bg-red-600 text-white border-red-400',
+  },
+  yellow: {
+    label: 'Yellow',
+    swatchClass: 'bg-amber-400',
+    textClass: 'text-amber-700',
+    borderClass: 'border-amber-500/85',
+    bgSoftClass: 'bg-amber-400/20',
+    pillClass: 'bg-amber-400 text-amber-950 border-amber-200',
+  },
+  black: {
+    label: 'Black',
+    swatchClass: 'bg-zinc-900',
     textClass: 'text-zinc-900',
-    borderClass: 'border-zinc-800/70',
-    bgSoftClass: 'bg-zinc-900/10',
-    badgeBgClass: 'bg-zinc-900 text-amber-100',
+    borderClass: 'border-zinc-800/85',
+    bgSoftClass: 'bg-zinc-900/12',
+    pillClass: 'bg-zinc-900 text-amber-100 border-zinc-500',
   },
-  hearts: {
-    label: 'Hearts',
-    symbol: '♥',
-    textClass: 'text-rose-700',
-    borderClass: 'border-rose-700/70',
-    bgSoftClass: 'bg-rose-700/10',
-    badgeBgClass: 'bg-rose-700 text-white',
-  },
-  diamonds: {
-    label: 'Diamonds',
-    symbol: '♦',
-    textClass: 'text-blue-700',
-    borderClass: 'border-blue-700/70',
-    bgSoftClass: 'bg-blue-700/10',
-    badgeBgClass: 'bg-blue-700 text-white',
-  },
-  clubs: {
-    label: 'Clubs',
-    symbol: '♣',
+  green: {
+    label: 'Green',
+    swatchClass: 'bg-emerald-600',
     textClass: 'text-emerald-800',
-    borderClass: 'border-emerald-800/70',
-    bgSoftClass: 'bg-emerald-800/10',
-    badgeBgClass: 'bg-emerald-800 text-white',
+    borderClass: 'border-emerald-700/80',
+    bgSoftClass: 'bg-emerald-600/14',
+    pillClass: 'bg-emerald-600 text-white border-emerald-400',
   },
 };
 
@@ -286,5 +287,5 @@ export function formatSeatLabel(seat: Seat): string {
 export function formatTrumpLabel(trump: TrumpSuit | null): string {
   if (!trump) return 'Choosing...';
   if (trump === 'no_trump') return 'No Trump';
-  return `${SUIT_META[trump].symbol} ${SUIT_META[trump].label}`;
+  return `${SUIT_META[trump].label} Trump`;
 }
