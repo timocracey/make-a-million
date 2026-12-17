@@ -435,30 +435,31 @@ export function BanknoteCard({
       return <SuitMoneybag inkHex={meta.inkHex} size={size} />;
     }
 
-    // Regular number card -> single large bold serif/slab numeral dead-center in red square (~75-80% height)
+    // Regular number card -> dead-center inline SVG numeral inside red square
+    // (eliminates font descender/baseline vertical offset across all browsers & card sizes)
     const meta = SUIT_META[card.suit];
     const numeral = RANK_SHORT_LABEL[card.rank];
     const isDoubleDigit = numeral.length > 1;
     return (
-      <span
-        className={`flex items-center justify-center w-full h-full font-banknote font-black leading-none select-none -translate-y-[0.04em] ${
-          isDoubleDigit ? 'tracking-[-0.06em]' : 'tracking-tight'
-        } ${meta.textClass} ${
-          size === 'sm'
-            ? isDoubleDigit
-              ? 'text-[28px]'
-              : 'text-[36px]'
-            : size === 'lg'
-              ? isDoubleDigit
-                ? 'text-[44px] sm:text-[48px]'
-                : 'text-[54px] sm:text-[60px]'
-              : isDoubleDigit
-                ? 'text-[36px] sm:text-[40px]'
-                : 'text-[44px] sm:text-[50px]'
-        }`}
+      <svg
+        viewBox="0 0 100 100"
+        className="w-full h-full block select-none"
+        aria-hidden="true"
       >
-        {numeral}
-      </span>
+        <text
+          x="50"
+          y="52"
+          textAnchor="middle"
+          dominantBaseline="central"
+          fill={meta.inkHex}
+          fontFamily="'Playfair Display', Georgia, 'Times New Roman', serif"
+          fontWeight="900"
+          fontSize={isDoubleDigit ? 74 : 94}
+          letterSpacing={isDoubleDigit ? -3 : 0}
+        >
+          {numeral}
+        </text>
+      </svg>
     );
   };
 
@@ -478,7 +479,7 @@ export function BanknoteCard({
       {/* Centered Thin Red Square Border (#e03c45) */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <div
-          className={`border-[1.5px] border-[#e03c45] flex items-center justify-center overflow-hidden p-[1px] ${RED_SQUARE_CLASSES[size]}`}
+          className={`border-[1.5px] border-[#e03c45] flex items-center justify-center overflow-hidden ${RED_SQUARE_CLASSES[size]}`}
         >
           {renderCenterSquareContent()}
         </div>
