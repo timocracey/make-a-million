@@ -146,22 +146,26 @@ export function sortHand(cards: readonly Card[]): Card[] {
   });
 }
 
-function dealCards(
-  config: GameConfig,
-  rng: Rng,
-  deckOverride?: readonly Card[],
-): { hands: Record<Seat, Card[]>; nest: Card[] } {
-  const deck = deckOverride
-    ? [...deckOverride]
-    : shuffleDeck(createDeck(config), rng);
-  const expectedSize = config.handSize * SEATS.length + config.nestSize;
-  if (deck.length !== expectedSize) {
-    throw new GameError(
-      'INVALID_DECK_SIZE',
-      `Expected ${expectedSize} cards to deal, received ${deck.length}.`,
-    );
-  }
+/**
+ * Automatic misdeal threshold: if any player's initial 13-card dealt hand has
+ * total Money cards <= $15,000, the deck automatically reshuffles and redeals
+ * until all 4 players have strictly more than $15,000 (at least $20,000).
+ */
+export const MISDEAL_MONEY_THRESHOLD = 15_000;
+const MAX_MISDEAL_RETRIES = 10_000;
 
+export function getHandMoneyTotal(cards: readonly Card[]): number {
+  return cards.reduce((sum, card) => sum + getCardMoneyValue(card), 0);
+}
+
+export function isMisdeal(hands: Readonly<Record<Seat, readonly Card[]>>): boolean {
+  return SEATS.some((seat) => getHandMoneyTotal(hands[seat]) <= MISDEAL_MONEY_THRESHOLD);
+}
+
+function sliceDeckIntoHands(
+  deck: readonly Card[],
+  config: GameConfig,
+): { hands: Record<Seat, Card[]>; nest: Card[] } {
   const hands: Record<Seat, Card[]> = {
     north: [],
     east: [],
@@ -177,6 +181,45 @@ function dealCards(
 
   const nest = deck.slice(cursor, cursor + config.nestSize);
   return { hands, nest };
+}
+
+function dealCards(
+  config: GameConfig,
+  rng: Rng,
+  deckOverride?: readonly Card[],
+): { hands: Record<Seat, Card[]>; nest: Card[] } {
+  const expectedSize = config.handSize * SEATS.length + config.nestSize;
+
+  if (deckOverride) {
+    if (deckOverride.length !== expectedSize) {
+      throw new GameError(
+        'INVALID_DECK_SIZE',
+        `Expected ${expectedSize} cards to deal, received ${deckOverride.length}.`,
+      );
+    }
+    return sliceDeckIntoHands(deckOverride, config);
+  }
+
+  const baseDeck = createDeck(config);
+  if (baseDeck.length !== expectedSize) {
+    throw new GameError(
+      'INVALID_DECK_SIZE',
+      `Expected ${expectedSize} cards to deal, received ${baseDeck.length}.`,
+    );
+  }
+
+  for (let attempt = 0; attempt < MAX_MISDEAL_RETRIES; attempt++) {
+    const shuffled = shuffleDeck(baseDeck, rng);
+    const dealt = sliceDeckIntoHands(shuffled, config);
+    if (!isMisdeal(dealt.hands)) {
+      return dealt;
+    }
+  }
+
+  throw new GameError(
+    'MISDEAL_LIMIT_EXCEEDED',
+    `Unable to deal a valid hand (all players > $${MISDEAL_MONEY_THRESHOLD.toLocaleString()}) after ${MAX_MISDEAL_RETRIES} attempts.`,
+  );
 }
 
 function createInitialBiddingState(): BiddingState {

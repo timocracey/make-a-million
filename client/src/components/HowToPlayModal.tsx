@@ -116,7 +116,10 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
             <p>
               Each player is dealt <strong>13 cards</strong> and{' '}
               <strong>3 cards</strong> go face-down into the{' '}
-              <strong>Widow</strong>. Bidding starts at{' '}
+              <strong>Widow</strong>.{' '}
+              <strong>Automatic misdeal protection:</strong> if any player is
+              dealt $15,000 or less in Money cards, the deck automatically
+              reshuffles and redeals. Bidding starts at{' '}
               <span className="font-ledger text-amber-200">$175,000</span> and
               increases by at least{' '}
               <span className="font-ledger text-amber-200">$10,000</span> (all

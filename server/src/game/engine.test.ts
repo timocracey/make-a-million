@@ -8,13 +8,16 @@ import {
 } from './config.js';
 import {
   GameError,
+  MISDEAL_MONEY_THRESHOLD,
   calculateTrickValue,
   createDeck,
   createGame,
   determineTrickWinner,
+  getHandMoneyTotal,
   getLegalCards,
   getNextSeat,
   getTeam,
+  isMisdeal,
   passBid,
   placeBid,
   playCard,
@@ -123,6 +126,71 @@ describe('55-Card Deck, Money Values, and Dealing', () => {
     const s1 = shuffleDeck(deck, createSeededRng(999));
     const s2 = shuffleDeck(deck, createSeededRng(999));
     expect(s1.map((c) => c.id)).toEqual(s2.map((c) => c.id));
+  });
+
+  it('prevents misdeals across 100 consecutive deals so every player has strictly > $15,000 in Money cards', () => {
+    const rng = createSeededRng(20261217);
+
+    for (let dealIdx = 0; dealIdx < 100; dealIdx++) {
+      const state = createGame({ dealer: SEATS[dealIdx % 4], rng });
+      for (const seat of SEATS) {
+        expect(state.hands[seat]).toHaveLength(13);
+        const totalMoney = getHandMoneyTotal(state.hands[seat]);
+        expect(totalMoney).toBeGreaterThan(MISDEAL_MONEY_THRESHOLD);
+        expect(totalMoney).toBeGreaterThanOrEqual(20_000);
+      }
+      expect(isMisdeal(state.hands)).toBe(false);
+    }
+
+    // Verify boundary behavior of isMisdeal ($15,000 -> misdeal; $20,000 -> valid)
+    const validHand13 = [
+      makeSuited('red', '15k'),
+      makeSuited('red', '5k'), // $20,000 total
+      makeSuited('red', '11'),
+      makeSuited('red', '9'),
+      makeSuited('red', '8'),
+      makeSuited('red', '7'),
+      makeSuited('red', '4'),
+      makeSuited('red', '3'),
+      makeSuited('red', '2'),
+      makeSuited('red', '1'),
+      makeSuited('green', '4'),
+      makeSuited('green', '3'),
+      makeSuited('green', '2'),
+    ];
+    const misdealHand13 = [
+      makeSuited('red', '15k'), // $15,000 total (<= $15,000 -> misdeal!)
+      makeSuited('red', '11'),
+      makeSuited('red', '9'),
+      makeSuited('red', '8'),
+      makeSuited('red', '7'),
+      makeSuited('red', '4'),
+      makeSuited('red', '3'),
+      makeSuited('red', '2'),
+      makeSuited('red', '1'),
+      makeSuited('green', '4'),
+      makeSuited('green', '3'),
+      makeSuited('green', '2'),
+      makeSuited('green', '1'),
+    ];
+
+    expect(
+      isMisdeal({
+        north: validHand13,
+        east: validHand13,
+        south: validHand13,
+        west: validHand13,
+      }),
+    ).toBe(false);
+
+    expect(
+      isMisdeal({
+        north: validHand13,
+        east: misdealHand13,
+        south: validHand13,
+        west: validHand13,
+      }),
+    ).toBe(true);
   });
 });
 
