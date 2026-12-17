@@ -57,7 +57,13 @@ export function TopScoreboard({
               Hand #{game.handNumber}
               {game.phase === 'playing' && game.currentTrick
                 ? ` • Trick ${game.currentTrick.trickNumber} / 13`
-                : ` • ${game.phase.replaceAll('_', ' ')}`}
+                : game.phase === 'nest_and_trump'
+                  ? ' • Widow & Trump'
+                  : game.phase === 'bidding'
+                    ? ' • Bidding'
+                    : game.phase === 'hand_over'
+                      ? ' • Hand Summary'
+                      : ' • Match Over'}
             </p>
           </div>
         </div>

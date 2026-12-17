@@ -42,7 +42,7 @@ export function KittyTrumpBar({
           <span className="font-ledger font-bold text-amber-300">
             {formatShortMoney(bidAmount)}
           </span>{' '}
-          and is discarding 3 cards to the Nest &amp; naming the Trump color...
+          and is returning 3 cards to the Widow &amp; naming the Trump color...
         </p>
       </div>
     );
@@ -69,14 +69,14 @@ export function KittyTrumpBar({
           </div>
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
-              You Won the 3-Card Nest ({formatShortMoney(bidAmount)})!
+              You Won the 3-Card Widow ({formatShortMoney(bidAmount)})!
             </p>
             <p className="text-xs text-emerald-100/85 mt-0.5">
-              1. Click{' '}
+              1. Pick{' '}
               <span className="font-bold text-amber-200">
                 {selectedBuryCards.length} / 3
               </span>{' '}
-              cards to discard —{' '}
+              cards to return to the Widow —{' '}
               <span className="text-amber-200/90 font-medium">
                 {maxMoneyAllowed === 0
                   ? 'Discard non-Money cards first ($0 cards only)'

@@ -111,24 +111,24 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
 
           <section>
             <h3 className="font-banknote text-base font-bold text-amber-200 mb-1">
-              3. Deal, Bidding &amp; The 3-Card Nest (Widow)
+              3. Deal, Bidding &amp; The 3-Card Widow
             </h3>
             <p>
               Each player is dealt <strong>13 cards</strong> and{' '}
               <strong>3 cards</strong> go face-down into the{' '}
-              <strong>Nest</strong>. Bidding starts at{' '}
+              <strong>Widow</strong>. Bidding starts at{' '}
               <span className="font-ledger text-amber-200">$175,000</span> and
               increases by at least{' '}
               <span className="font-ledger text-amber-200">$10,000</span> (all
-              bids divisible by $5,000). The high bidder takes the 3-card Nest
-              (16 cards), discards <strong>3 cards</strong> face-down, and{' '}
-              <strong>must declare one of the 4 color suits</strong> (Red,
-              Yellow, Black, or Green) as <strong>Trump</strong> on every hand
-              (No Trump is not allowed).{' '}
-              <strong>No Money cards in the Nest unless forced:</strong>{' '}
-              you must discard non-Money ($0) cards first; only if you hold
-              fewer than 3 non-Money cards may you fill the remaining slot(s)
-              with Money cards (which still count for the declaring team).
+              bids divisible by $5,000). The high bidder takes the 3-card Widow
+              (16 cards), returns <strong>3 cards</strong> face-down to the
+              Widow, and <strong>must declare one of the 4 color suits</strong>{' '}
+              (Red, Yellow, Black, or Green) as <strong>Trump</strong> on every
+              hand (No Trump is not allowed).{' '}
+              <strong>No Money cards in the Widow unless forced:</strong> you
+              must discard non-Money ($0) cards first; only if you hold fewer
+              than 3 non-Money cards may you fill the remaining slot(s) with
+              Money cards (which still count for the declaring team).
             </p>
           </section>
 
@@ -139,8 +139,8 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
             <p>
               The high bidder leads Trick 1. Players must follow the led color
               if able. After all 13 tricks, sum each team&apos;s captured trick
-              values (after Bull 2× / Bear $0 modifiers) plus buried Nest Money
-              cards for the declaring team. If the declaring team meets or
+              values (after Bull 2× / Bear $0 modifiers) plus any Money cards in
+              the Widow for the declaring team. If the declaring team meets or
               exceeds their bid, they add their full captured total; if they
               fall short, they{' '}
               <strong className="text-rose-300">subtract their full bid</strong>

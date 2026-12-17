@@ -121,7 +121,7 @@ export function RoundSummaryModal({
                 </tr>
                 <tr>
                   <td className="py-2.5 px-4 font-sans text-emerald-100/85">
-                    Buried Nest Money Cards
+                    Money in Widow
                   </td>
                   <td className="py-2.5 px-4 text-right text-amber-100">
                     {formatMoney(ns.buriedNestPoints)}
@@ -177,11 +177,11 @@ export function RoundSummaryModal({
             </table>
           </div>
 
-          {/* Revealed 3 Buried Nest Cards */}
+          {/* Revealed 3 Buried Widow Cards */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-2xl border border-amber-400/20 bg-emerald-950/50 px-4 py-3">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                Revealed 3-Card Nest
+                Revealed 3-Card Widow
               </p>
               <p className="text-xs text-emerald-100/75 mt-0.5">
                 Discarded by {declarerName} — Money cards counted for Team{' '}

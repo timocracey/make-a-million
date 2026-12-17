@@ -465,13 +465,13 @@ export function resolveNestAndTrump(
   if (state.phase !== 'nest_and_trump') {
     throw new GameError(
       'INVALID_PHASE',
-      `Cannot bury Nest cards or name trump during phase "${state.phase}".`,
+      `Cannot return Widow cards or name trump during phase "${state.phase}".`,
     );
   }
   if (!state.contract || state.contract.declarer !== seat || state.currentTurn !== seat) {
     throw new GameError(
       'NOT_DECLARER',
-      `Only the high bidder (${state.contract?.declarer}) may resolve the Nest and select trump.`,
+      `Only the high bidder (${state.contract?.declarer}) may resolve the Widow and select trump.`,
     );
   }
   if (
@@ -486,7 +486,7 @@ export function resolveNestAndTrump(
   if (buryCardIds.length !== state.config.nestSize) {
     throw new GameError(
       'INVALID_BURY_COUNT',
-      `Must discard exactly ${state.config.nestSize} cards to the Nest, got ${buryCardIds.length}.`,
+      `Must return exactly ${state.config.nestSize} cards to the Widow, got ${buryCardIds.length}.`,
     );
   }
 
@@ -529,8 +529,8 @@ export function resolveNestAndTrump(
     throw new GameError(
       'MONEY_CARD_IN_NEST_FORBIDDEN',
       nonMoneyInHandCount >= state.config.nestSize
-        ? `Cannot discard Money cards into the Nest while holding ${nonMoneyInHandCount} non-Money cards.`
-        : `Must discard all ${nonMoneyInHandCount} non-Money card(s) into the Nest before discarding Money cards.`,
+        ? `Cannot place Money cards into the Widow while holding ${nonMoneyInHandCount} non-Money cards.`
+        : `Must return all ${nonMoneyInHandCount} non-Money card(s) to the Widow before placing Money cards.`,
     );
   }
 

@@ -555,7 +555,7 @@ export function GameTable({
                 </div>
                 <div className="rounded-2xl border border-amber-400/35 bg-[#062015]/90 px-4 py-2.5 shadow-lg">
                   <p className="text-[10px] uppercase tracking-[0.22em] text-amber-300/80 font-bold">
-                    3-Card Nest (Widow)
+                    3-Card Widow
                   </p>
                   {game.bidding.highestBid !== null &&
                   game.bidding.highestBidder ? (
@@ -565,7 +565,7 @@ export function GameTable({
                     </p>
                   ) : (
                     <p className="text-xs text-emerald-100/80 mt-0.5">
-                      Win the bid to claim the 3-card Nest &amp; name Trump
+                      Win the bid to claim the 3-card Widow &amp; name Trump
                     </p>
                   )}
                   {game.redealCount > 0 && (
@@ -584,12 +584,12 @@ export function GameTable({
                 </div>
                 <div className="rounded-2xl border border-amber-400/40 bg-[#062015]/92 px-5 py-3 shadow-lg max-w-xs">
                   <p className="font-banknote text-lg font-bold text-amber-200">
-                    Nest &amp; Trump Selection
+                    Widow &amp; Trump Selection
                   </p>
                   <p className="text-xs text-emerald-100/80 mt-1">
                     {isMyNestPhase
-                      ? 'Pick 3 cards from your 16-card hand below to discard face-down, choose one of the 4 Trump colors (Red, Yellow, Black, or Green), and confirm.'
-                      : `${declarerName} is discarding 3 cards to the Nest and naming the Trump color.`}
+                      ? 'Pick 3 cards from your 16-card hand below to return to the Widow, choose one of the 4 Trump colors (Red, Yellow, Black, or Green), and confirm.'
+                      : `${declarerName} is returning 3 cards to the Widow and naming the Trump color.`}
                   </p>
                 </div>
               </div>

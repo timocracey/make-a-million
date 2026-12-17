@@ -252,7 +252,7 @@ export function BanknoteCard({
         {fromWidow && !winning && (
           <div className="absolute bottom-1.5 inset-x-0 z-20 flex justify-center pointer-events-none">
             <span className="rounded-full border border-amber-200/80 bg-amber-400 px-2 py-[1px] text-[8px] font-black tracking-widest text-emerald-950 shadow-md">
-              NEST
+              WIDOW
             </span>
           </div>
         )}
@@ -325,7 +325,7 @@ export function BanknoteCard({
       {fromWidow && !winning && (
         <div className="absolute bottom-1.5 inset-x-0 z-20 flex justify-center pointer-events-none">
           <span className="rounded-full border border-amber-700/40 bg-amber-400 px-2 py-[1px] text-[8px] font-black tracking-widest text-emerald-950 shadow-md">
-            NEST
+            WIDOW
           </span>
         </div>
       )}

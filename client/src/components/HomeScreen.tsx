@@ -81,7 +81,7 @@ export function HomeScreen({
             </h1>
             <p className="mt-2 text-sm text-emerald-100/80 max-w-md mx-auto">
               Official 55-card partnership trick-taking. Bid the contract, claim
-              the 3-card Nest, command Tiger, Bull (2×), and Bear ($0), and be
+              the 3-card Widow, command Tiger, Bull (2×), and Bear ($0), and be
               the first team to{' '}
               <span className="font-ledger font-bold text-amber-300">
                 $1,000,000
