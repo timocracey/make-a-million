@@ -5,6 +5,7 @@ import {
   chooseAiBidAction,
   chooseAiCard,
   chooseAiNestAndTrump,
+  estimateHandBidCap,
   inferKnownVoids,
 } from './ai.js';
 import { RANK_SPEC_BY_ID } from './config.js';
@@ -460,5 +461,161 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
     // Because Bear is still unplayed and West acts 4th, South should hold Bull instead of exposing it!
     const chosen = chooseAiCard(state, 'south');
     expect(chosen.id).toBe('black-2');
+  });
+
+  it('caps bids well below $275,000 when a strong-but-imperfect hand is missing 3 of the 4 $40,000 cards', () => {
+    const base = createGame({ dealer: 'north', rng: createSeededRng(50) });
+
+    // Strong-looking 5-trump hand with Bear, side $30k & $15k, and a void,
+    // BUT holding only 1 of the 4 $40,000 cards (another player holds the other 3!) and no Tiger/Bull.
+    const imperfectStrongHand: Card[] = [
+      makeSuited('red', '40k'),
+      makeSuited('red', '30k'),
+      makeSuited('red', '15k'),
+      makeSuited('red', '11'),
+      makeSuited('red', '10k'),
+      makeSuited('yellow', '30k'),
+      makeSuited('yellow', '15k'),
+      makeSuited('yellow', '9'),
+      makeSuited('green', '8'),
+      makeSuited('green', '7'),
+      makeSuited('green', '4'),
+      makeSuited('green', '2'),
+      BEAR,
+    ];
+
+    // Even if the same 1-$40k hand has Tiger instead of Bear, missing 3 $40k cards
+    // should still cap it well below $275,000 (and below $250,000).
+    const oneFortyWithTigerHand: Card[] = [
+      ...imperfectStrongHand.slice(0, 12),
+      TIGER,
+    ];
+
+    // Hand with 0 $40k cards even with both Tiger and Bull
+    const zeroFortyWithTigerBullHand: Card[] = [
+      makeSuited('red', '30k'),
+      makeSuited('red', '15k'),
+      makeSuited('red', '11'),
+      makeSuited('red', '10k'),
+      makeSuited('red', '9'),
+      makeSuited('yellow', '30k'),
+      makeSuited('yellow', '15k'),
+      makeSuited('yellow', '7'),
+      makeSuited('green', '8'),
+      makeSuited('green', '4'),
+      makeSuited('green', '2'),
+      TIGER,
+      BULL,
+    ];
+
+    const state1: GameState = {
+      ...base,
+      phase: 'bidding',
+      currentTurn: 'east',
+      hands: { ...base.hands, east: imperfectStrongHand },
+    };
+    const cap1 = estimateHandBidCap(state1, 'east');
+    expect(cap1).toBeLessThanOrEqual(215_000);
+
+    // Must pass when the table bid is already $225,000 (never pushing toward $275k)
+    const contestedState: GameState = {
+      ...state1,
+      bidding: {
+        ...state1.bidding,
+        highestBid: 225_000,
+        highestBidder: 'south',
+      },
+    };
+    expect(chooseAiBidAction(contestedState, 'east')).toEqual({ type: 'pass' });
+
+    const state2: GameState = {
+      ...state1,
+      hands: { ...base.hands, east: oneFortyWithTigerHand },
+    };
+    const cap2 = estimateHandBidCap(state2, 'east');
+    expect(cap2).toBeLessThan(250_000);
+
+    const state3: GameState = {
+      ...state1,
+      hands: { ...base.hands, east: zeroFortyWithTigerBullHand },
+    };
+    const cap3 = estimateHandBidCap(state3, 'east');
+    expect(cap3).toBeLessThan(250_000);
+  });
+
+  it('does not treat Bear as a bid-boosting card and requires true control to bid $250,000+', () => {
+    const base = createGame({ dealer: 'north', rng: createSeededRng(51) });
+
+    // Identical hand with vs. without Bear (replacing a low zero-value card)
+    const withoutBear: Card[] = [
+      makeSuited('red', '40k'),
+      makeSuited('red', '30k'),
+      makeSuited('red', '15k'),
+      makeSuited('red', '11'),
+      makeSuited('red', '9'),
+      makeSuited('yellow', '40k'),
+      makeSuited('yellow', '7'),
+      makeSuited('green', '8'),
+      makeSuited('green', '4'),
+      makeSuited('green', '3'),
+      makeSuited('black', '7'),
+      makeSuited('black', '3'),
+      makeSuited('black', '2'),
+    ];
+    const withBear: Card[] = [...withoutBear.slice(0, 12), BEAR];
+
+    const capNoBear = estimateHandBidCap(
+      { ...base, hands: { ...base.hands, east: withoutBear } },
+      'east',
+    );
+    const capWithBear = estimateHandBidCap(
+      { ...base, hands: { ...base.hands, east: withBear } },
+      'east',
+    );
+    expect(capWithBear).toBeLessThanOrEqual(capNoBear);
+
+    // High Money + Tiger but weak trump length (only 3 cards in longest suit) cannot bid >= $250k
+    const weakTrumpHand: Card[] = [
+      TIGER,
+      makeSuited('red', '40k'),
+      makeSuited('red', '30k'),
+      makeSuited('red', '15k'),
+      makeSuited('yellow', '40k'),
+      makeSuited('yellow', '30k'),
+      makeSuited('yellow', '4'),
+      makeSuited('green', '40k'),
+      makeSuited('green', '8'),
+      makeSuited('green', '2'),
+      makeSuited('black', '15k'),
+      makeSuited('black', '7'),
+      makeSuited('black', '1'),
+    ];
+    const capWeakTrump = estimateHandBidCap(
+      { ...base, hands: { ...base.hands, east: weakTrumpHand } },
+      'east',
+    );
+    expect(capWeakTrump).toBeLessThan(250_000);
+
+    // Genuine powerhouse: 5 strong trumps + Tiger + 2 $40k cards + $140k Money + void CAN bid >= $250k
+    const powerhouseHand: Card[] = [
+      TIGER,
+      makeSuited('red', '40k'),
+      makeSuited('red', '30k'),
+      makeSuited('red', '15k'),
+      makeSuited('red', '11'),
+      makeSuited('red', '7'),
+      makeSuited('yellow', '40k'),
+      makeSuited('yellow', '15k'),
+      makeSuited('yellow', '9'),
+      makeSuited('yellow', '4'),
+      makeSuited('green', '8'),
+      makeSuited('green', '3'),
+      makeSuited('green', '2'),
+    ];
+    const capPowerhouse = estimateHandBidCap(
+      { ...base, hands: { ...base.hands, east: powerhouseHand } },
+      'east',
+    );
+    expect(capPowerhouse).toBeGreaterThanOrEqual(250_000);
   });
 });
