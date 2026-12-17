@@ -212,7 +212,7 @@ export function BanknoteCard({
             }
           />
         ),
-        aria: 'Bear — Cancels trick Money value to $0 (overrides Bull, cannot win)',
+        aria: 'Bear — Cancels trick Money value to $0 (if Bull & Bear both played, last played wins)',
       },
     }[card.special];
 

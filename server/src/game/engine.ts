@@ -502,6 +502,29 @@ export function resolveNestAndTrump(
     buriedCards.push(found);
   }
 
+  // No Money cards in the Nest unless forced:
+  // If the declarer holds >= nestSize non-Money cards, all discarded cards must be non-Money.
+  // If they hold fewer than nestSize non-Money cards, they must discard all non-Money cards first
+  // and may only fill the remaining (nestSize - nonMoneyCount) slots with Money cards.
+  const nonMoneyInHandCount = declarerHand.filter(
+    (c) => getCardMoneyValue(c) === 0,
+  ).length;
+  const requiredNonMoneyCount = Math.min(
+    state.config.nestSize,
+    nonMoneyInHandCount,
+  );
+  const buriedNonMoneyCount = buriedCards.filter(
+    (c) => getCardMoneyValue(c) === 0,
+  ).length;
+  if (buriedNonMoneyCount < requiredNonMoneyCount) {
+    throw new GameError(
+      'MONEY_CARD_IN_NEST_FORBIDDEN',
+      nonMoneyInHandCount >= state.config.nestSize
+        ? `Cannot discard Money cards into the Nest while holding ${nonMoneyInHandCount} non-Money cards.`
+        : `Must discard all ${nonMoneyInHandCount} non-Money card(s) into the Nest before discarding Money cards.`,
+    );
+  }
+
   const remainingHand = declarerHand.filter((c) => !uniqueIds.has(c.id));
 
   const firstTrick: ActiveTrick = {
@@ -665,9 +688,12 @@ export interface TrickValueResult {
 /**
  * Calculates the dollar value of a trick:
  * - Sum Money cards ($40k, $30k, $15k, $10k, $5k).
- * - If Bear is played -> $0 (Bear overrides Bull).
- * - Else if Bull is played -> rawMoneyPoints * 2.
- * - Else -> rawMoneyPoints.
+ * - If both Bull and Bear are played in the same trick, whichever was played LAST wins:
+ *     - Bull then Bear -> Bear overrides Bull ($0, multiplier 0).
+ *     - Bear then Bull -> Bull overrides Bear (2x, multiplier 2).
+ * - If only Bear is played -> $0 (multiplier 0).
+ * - If only Bull is played -> rawMoneyPoints * 2 (multiplier 2).
+ * - Otherwise -> rawMoneyPoints (multiplier 1).
  */
 export function calculateTrickValue(
   plays: readonly PlayedCard[],
@@ -676,8 +702,29 @@ export function calculateTrickValue(
     (sum, p) => sum + getCardMoneyValue(p.card),
     0,
   );
-  const hadBull = plays.some((p) => isBull(p.card));
-  const hadBear = plays.some((p) => isBear(p.card));
+  const bullIndex = plays.findIndex((p) => isBull(p.card));
+  const bearIndex = plays.findIndex((p) => isBear(p.card));
+  const hadBull = bullIndex !== -1;
+  const hadBear = bearIndex !== -1;
+
+  if (hadBull && hadBear) {
+    if (bullIndex > bearIndex) {
+      return {
+        rawMoneyPoints,
+        hadBull,
+        hadBear,
+        multiplier: 2,
+        effectiveValue: rawMoneyPoints * 2,
+      };
+    }
+    return {
+      rawMoneyPoints,
+      hadBull,
+      hadBear,
+      multiplier: 0,
+      effectiveValue: 0,
+    };
+  }
 
   if (hadBear) {
     return {

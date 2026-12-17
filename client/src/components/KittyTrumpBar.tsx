@@ -13,6 +13,8 @@ interface KittyTrumpBarProps {
   declarerName: string;
   bidAmount: number;
   selectedBuryCards: readonly Card[];
+  requiredNonMoney: number;
+  maxMoneyAllowed: number;
   selectedTrump: TrumpSuit | null;
   isBusy: boolean;
   onSelectTrump: (trump: TrumpSuit) => void;
@@ -24,6 +26,8 @@ export function KittyTrumpBar({
   declarerName,
   bidAmount,
   selectedBuryCards,
+  requiredNonMoney,
+  maxMoneyAllowed,
   selectedTrump,
   isBusy,
   onSelectTrump,
@@ -48,7 +52,13 @@ export function KittyTrumpBar({
     (sum, c) => sum + getCardMoneyValue(c),
     0,
   );
-  const canConfirm = selectedBuryCards.length === 3 && selectedTrump !== null;
+  const selectedNonMoneyCount = selectedBuryCards.filter(
+    (c) => getCardMoneyValue(c) === 0,
+  ).length;
+  const canConfirm =
+    selectedBuryCards.length === 3 &&
+    selectedNonMoneyCount >= requiredNonMoney &&
+    selectedTrump !== null;
 
   return (
     <div className="w-full max-w-4xl mx-auto rounded-2xl border-2 border-amber-400/60 bg-[#072318]/95 px-4 py-3.5 shadow-2xl backdrop-blur-md">
@@ -67,9 +77,14 @@ export function KittyTrumpBar({
               <span className="font-bold text-amber-200">
                 {selectedBuryCards.length} / 3
               </span>{' '}
-              cards in your hand to discard{' '}
+              cards to discard —{' '}
+              <span className="text-amber-200/90 font-medium">
+                {maxMoneyAllowed === 0
+                  ? 'Discard non-Money cards first ($0 cards only)'
+                  : `Discard all ${requiredNonMoney} non-Money card(s) first, then ${maxMoneyAllowed} Money card(s)`}
+              </span>
               {buriedMoney > 0 && (
-                <span className="font-ledger text-amber-300 font-semibold">
+                <span className="font-ledger text-amber-300 font-semibold ml-1">
                   (+{formatShortMoney(buriedMoney)} Money banked)
                 </span>
               )}

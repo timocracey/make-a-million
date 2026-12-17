@@ -92,9 +92,19 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
               <li>
                 <strong className="text-rose-300">BEAR ($0 Cancel):</strong>{' '}
                 Reduces the Money value of the trick it is played on to{' '}
-                <strong>$0</strong> — even if the Bull was also played! Has no
-                color suit, cannot win a trick, and follows the same void/lead
-                rule as the Bull.
+                <strong>$0</strong>. Has no color suit, cannot win a trick, and
+                follows the same void/lead rule as the Bull.
+              </li>
+              <li className="rounded-xl border border-amber-400/25 bg-emerald-950/75 px-3 py-2 text-amber-100">
+                <strong className="text-amber-300">
+                  Bull &amp; Bear Order-Matters Rule:
+                </strong>{' '}
+                If <strong>both</strong> Bull and Bear are played on the same
+                trick, <strong>whichever is played last</strong> determines the
+                trick&apos;s effect — <strong>Bull → Bear</strong> cancels to{' '}
+                <strong className="text-rose-300">$0</strong>, while{' '}
+                <strong>Bear → Bull</strong> overrides Bear and doubles the
+                trick (<strong className="text-amber-300">2×</strong>)!
               </li>
             </ul>
           </section>
@@ -111,10 +121,12 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
               increases by at least{' '}
               <span className="font-ledger text-amber-200">$10,000</span> (all
               bids divisible by $5,000). The high bidder takes the 3-card Nest
-              (16 cards), discards <strong>3 cards</strong> face-down (any
-              buried Money cards count for the declaring team), and names the{' '}
-              <strong>Trump color</strong> (Red, Yellow, Black, Green, or No
-              Trump).
+              (16 cards), discards <strong>3 cards</strong> face-down, and names
+              the <strong>Trump color</strong> (Red, Yellow, Black, Green, or No
+              Trump). <strong>No Money cards in the Nest unless forced:</strong>{' '}
+              you must discard non-Money ($0) cards first; only if you hold
+              fewer than 3 non-Money cards may you fill the remaining slot(s)
+              with Money cards (which still count for the declaring team).
             </p>
           </section>
 

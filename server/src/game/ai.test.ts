@@ -151,6 +151,40 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
     expect(chosen.id).toBe('bull');
   });
 
+  it('plays Bull AFTER an opponent Bear when partner is winning a Money trick to flip $0 -> 2x', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(22) });
+    // North (partner) played Tiger winning $40k, West (opponent) dumped Bear -> South plays Bull last to override Bear to 2x!
+    const state: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'north',
+        declaringTeam: getTeam('north'),
+        bidAmount: 250_000,
+        trumpSuit: 'red',
+      },
+      hands: {
+        north: [makeSuited('red', '11')],
+        east: [makeSuited('green', '4')],
+        south: [BULL, makeSuited('green', '2'), makeSuited('black', '3')],
+        west: [makeSuited('black', '4')],
+      },
+      currentTrick: {
+        trickNumber: 5,
+        leader: 'east',
+        plays: [
+          { seat: 'east', card: makeSuited('yellow', '40k') },
+          { seat: 'north', card: TIGER },
+          { seat: 'west', card: BEAR },
+        ],
+      },
+    };
+
+    const chosen = chooseAiCard(state, 'south');
+    expect(chosen.id).toBe('bull');
+  });
+
   it('dumps Bear onto a big Money trick that opponents are winning', () => {
     const base = createGame({ dealer: 'west', rng: createSeededRng(3) });
     // East (opponent) played Tiger winning $70k; South is 4th seat, void in yellow, holds Bear

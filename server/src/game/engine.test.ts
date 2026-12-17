@@ -170,18 +170,106 @@ describe('Bidding & 3-Card Nest Phase', () => {
       GameError,
     );
 
-    const bury3 = [
-      state.hands.south[0].id,
-      state.hands.south[1].id,
-      state.hands.south[2].id,
-    ];
-    const playing = resolveNestAndTrump(state, 'south', bury3, 'green');
+    // Pick 3 non-Money cards (respecting the No Money in Nest unless forced rule)
+    const nonMoneyIds = state.hands.south
+      .filter((c) => c.moneyValue === 0)
+      .slice(0, 3)
+      .map((c) => c.id);
+    const playing = resolveNestAndTrump(state, 'south', nonMoneyIds, 'green');
     expect(playing.phase).toBe('playing');
     expect(playing.hands.south).toHaveLength(13);
     expect(playing.buriedCards).toHaveLength(3);
     expect(playing.contract?.trumpSuit).toBe('green');
     expect(playing.currentTrick?.trickNumber).toBe(1);
     expect(playing.currentTurn).toBe('south');
+  });
+
+  it('rejects Money cards in the Nest when >= 3 non-Money cards are available, and allows them only when forced (< 3 non-Money)', () => {
+    let state = createGame({ dealer: 'north', rng: createSeededRng(15) });
+    state = placeBid(state, 'east', 175_000);
+    state = passBid(state, 'south');
+    state = passBid(state, 'west');
+    state = passBid(state, 'north');
+
+    // Case 1: Normal hand with plenty of non-Money cards -> burying a Money card is rejected
+    const eastMoney = state.hands.east.find((c) => c.moneyValue > 0)!;
+    const eastNonMoney = state.hands.east.filter((c) => c.moneyValue === 0);
+    expect(eastNonMoney.length).toBeGreaterThanOrEqual(3);
+
+    expect(() =>
+      resolveNestAndTrump(
+        state,
+        'east',
+        [eastMoney.id, eastNonMoney[0].id, eastNonMoney[1].id],
+        'red',
+      ),
+    ).toThrow(GameError);
+
+    try {
+      resolveNestAndTrump(
+        state,
+        'east',
+        [eastMoney.id, eastNonMoney[0].id, eastNonMoney[1].id],
+        'red',
+      );
+    } catch (err) {
+      expect(err).toBeInstanceOf(GameError);
+      expect((err as GameError).code).toBe('MONEY_CARD_IN_NEST_FORBIDDEN');
+    }
+
+    // Case 2: Forced hand with 14 Money cards and only 2 non-Money cards
+    const forcedHand: Card[] = [
+      // 14 Money cards
+      makeSuited('red', '40k'),
+      makeSuited('red', '30k'),
+      makeSuited('red', '15k'),
+      makeSuited('red', '10k'),
+      makeSuited('red', '5k'),
+      makeSuited('yellow', '40k'),
+      makeSuited('yellow', '30k'),
+      makeSuited('yellow', '15k'),
+      makeSuited('yellow', '10k'),
+      makeSuited('yellow', '5k'),
+      makeSuited('black', '40k'),
+      makeSuited('black', '30k'),
+      makeSuited('black', '15k'),
+      makeSuited('black', '10k'),
+      // Only 2 non-Money cards
+      makeSuited('green', '1'),
+      makeSuited('green', '2'),
+    ];
+    const forcedState: GameState = {
+      ...state,
+      hands: {
+        ...state.hands,
+        east: forcedHand,
+      },
+    };
+
+    // Trying to discard only 1 non-Money + 2 Money is still rejected (must discard ALL 2 non-Money first!)
+    expect(() =>
+      resolveNestAndTrump(
+        forcedState,
+        'east',
+        ['green-1', 'yellow-5k', 'red-5k'],
+        'red',
+      ),
+    ).toThrow(GameError);
+
+    // Discarding both non-Money cards + 1 Money card ($5k) is allowed!
+    const resolved = resolveNestAndTrump(
+      forcedState,
+      'east',
+      ['green-1', 'green-2', 'yellow-5k'],
+      'red',
+    );
+    expect(resolved.phase).toBe('playing');
+    expect(resolved.buriedCards.map((c) => c.id)).toEqual([
+      'green-1',
+      'green-2',
+      'yellow-5k',
+    ]);
+    expect(resolved.hands.east).toHaveLength(13);
   });
 
   it('redeals and rotates dealer when all 4 players pass', () => {
@@ -241,7 +329,7 @@ describe('Trick Winner, Special Cards (Tiger, Bull, Bear), and Trick Value Calcu
     expect(determineTrickWinner(plays, 'red').seat).toBe('north');
   });
 
-  it('doubles Money cards when Bull is played, cancels to $0 when Bear is played, and Bear overrides Bull', () => {
+  it('applies Bull 2x, Bear $0, and order-matters override when both Bull and Bear are played', () => {
     // Normal trick: $40k + $30k + $15k + 11 = $85,000
     const normal = calculateTrickValue([
       { seat: 'north', card: makeSuited('red', '40k') },
@@ -287,19 +375,34 @@ describe('Trick Winner, Special Cards (Tiger, Bull, Bear), and Trick Value Calcu
       effectiveValue: 0,
     });
 
-    // Both Bull AND Bear played -> Bear overrides Bull -> $0!
-    const both = calculateTrickValue([
+    // (a) Bull played earlier, Bear played later -> Bear overrides Bull -> $0!
+    const bullThenBear = calculateTrickValue([
       { seat: 'north', card: makeSuited('red', '40k') },
       { seat: 'east', card: makeSuited('red', '30k') },
       { seat: 'south', card: BULL },
       { seat: 'west', card: BEAR },
     ]);
-    expect(both).toEqual({
+    expect(bullThenBear).toEqual({
       rawMoneyPoints: 70_000,
       hadBull: true,
       hadBear: true,
       multiplier: 0,
       effectiveValue: 0,
+    });
+
+    // (b) Bear played earlier, Bull played later -> Bull overrides Bear -> 2x ($140,000)!
+    const bearThenBull = calculateTrickValue([
+      { seat: 'north', card: makeSuited('red', '40k') },
+      { seat: 'east', card: BEAR },
+      { seat: 'south', card: makeSuited('red', '30k') },
+      { seat: 'west', card: BULL },
+    ]);
+    expect(bearThenBull).toEqual({
+      rawMoneyPoints: 70_000,
+      hadBull: true,
+      hadBear: true,
+      multiplier: 2,
+      effectiveValue: 140_000,
     });
   });
 });
@@ -471,11 +574,11 @@ describe('Full 13-Trick Hand Scoring (Nest Money, Bull 2x, Bear $0, Set Penalty)
     state = passBid(state, 'south');
     state = passBid(state, 'west');
 
-    // North buries Bear, Red-$40k ($40k), Red-1 ($0) -> $40k buried Nest Money, keeps Tiger + Bull + 11 Reds
+    // North buries 3 non-Money cards (Bear, Red-1, Red-2 -> $0 Nest), keeps Tiger + Bull + 11 Reds
     state = resolveNestAndTrump(
       state,
       'north',
-      ['bear', 'red-40k', 'red-1'],
+      ['bear', 'red-1', 'red-2'],
       'red',
     );
 
@@ -501,7 +604,7 @@ describe('Full 13-Trick Hand Scoring (Nest Money, Bull 2x, Bear $0, Set Penalty)
     expect(state.completedTricks).toHaveLength(13);
     const summary = state.lastHandSummary!;
     expect(summary).not.toBeNull();
-    expect(summary.breakdown.NS.buriedNestPoints).toBe(40_000);
+    expect(summary.breakdown.NS.buriedNestPoints).toBe(0);
     expect(summary.breakdown.EW.buriedNestPoints).toBe(0);
     // Verify at least one trick had Bull multiplier 2
     const bullTrick = state.completedTricks.find((t) => t.hadBull);
@@ -664,7 +767,7 @@ describe('Full 13-Trick Hand Scoring (Nest Money, Bull 2x, Bear $0, Set Penalty)
     expect(r3.ewCumulative).toBe(r2.ewCumulative + r3.ewRoundDelta);
 
     // Round 4 (Dealer: South -> West bids first):
-    // West (EW) bids $200,000, buries Bear + Green-40k + Green-1 ($40k Nest), names Green trump -> EW MAKES bid!
+    // West (EW) bids $200,000, buries 3 non-Money cards (Bear, Green-1, Green-2), names Green trump -> EW MAKES bid!
     state = startNextHand(state, createSeededRng(4), buildCleanColorDeck());
     state = placeBid(state, 'west', 200_000);
     state = passBid(state, 'north');
@@ -673,7 +776,7 @@ describe('Full 13-Trick Hand Scoring (Nest Money, Bull 2x, Bear $0, Set Penalty)
     state = resolveNestAndTrump(
       state,
       'west',
-      ['bear', 'green-40k', 'green-1'],
+      ['bear', 'green-1', 'green-2'],
       'green',
     );
     state = playFullHand(state);

@@ -194,48 +194,56 @@ export function chooseAiNestAndTrump(
   const trumpSuit: TrumpSuit =
     maxSuitLen <= 4 && stopperSuits >= 3 && hasTiger ? 'no_trump' : bestSuit;
 
-  // Higher discardScore = better candidate to bury face-down in the Nest
-  const scored = hand.map((card) => {
-    if (isTiger(card)) return { card, discardScore: -2_000_000 };
-    if (isBull(card)) return { card, discardScore: -1_500_000 };
-    if (isBear(card)) return { card, discardScore: -1_200_000 };
+  // Higher discardScore = better candidate to bury face-down in the Nest.
+  // Official rule: Must discard non-Money ($0) cards first; only if holding < 3 non-Money
+  // cards may remaining Nest slots be filled with Money cards.
+  const scoreNonMoneyForBury = (card: Card): number => {
+    if (isTiger(card)) return -2_000_000;
+    if (isBull(card)) return -1_500_000;
+    if (isBear(card)) return -1_200_000;
 
     const suited = card as SuitedCard;
     const isTrump = trumpSuit !== 'no_trump' && suited.suit === trumpSuit;
     const suitLen = bySuit[suited.suit].length;
-    const money = suited.moneyValue;
 
     let discardScore = 0;
-
     if (isTrump) {
-      // Keep trumps in hand
-      discardScore -= 300_000;
-      discardScore -= suited.rankOrder * 8_000;
+      discardScore -= 300_000 + suited.rankOrder * 8_000;
     } else {
-      // Prefer discarding low zero-value off-suit cards; avoid burying Money cards unnecessarily
-      if (money === 0) {
-        discardScore += 120_000 - suited.rankOrder * 4_000;
-      } else {
-        // Penalize burying Money cards (especially big $40k/$30k/$15k winners)
-        discardScore -= money * 4;
-      }
-
-      // Bonus for shortening/voiding a side suit to enable trumping or playing Bull/Bear
+      discardScore += 120_000 - suited.rankOrder * 4_000;
       if (trumpSuit !== 'no_trump') {
         if (suitLen === 1) discardScore += 45_000;
         else if (suitLen === 2) discardScore += 22_000;
         else if (suitLen === 3) discardScore += 10_000;
       }
     }
+    return discardScore;
+  };
 
-    return { card, discardScore };
-  });
+  const scoreMoneyForForcedBury = (card: Card): number => {
+    const suited = card as SuitedCard;
+    const isTrump = trumpSuit !== 'no_trump' && suited.suit === trumpSuit;
+    // If forced to bury a Money card, prefer lowest-rank non-trump Money ($5k/$10k)
+    return (isTrump ? -200_000 : 0) - suited.moneyValue * 2 - suited.rankOrder * 1_000;
+  };
 
-  scored.sort((a, b) => b.discardScore - a.discardScore);
+  const nonMoneyCards = hand
+    .filter((c) => getCardMoneyValue(c) === 0)
+    .sort((a, b) => scoreNonMoneyForBury(b) - scoreNonMoneyForBury(a));
+
+  const moneyCards = hand
+    .filter((c) => getCardMoneyValue(c) > 0)
+    .sort((a, b) => scoreMoneyForForcedBury(b) - scoreMoneyForForcedBury(a));
+
+  const chosen: Card[] = nonMoneyCards.slice(0, 3);
+  if (chosen.length < 3) {
+    chosen.push(...moneyCards.slice(0, 3 - chosen.length));
+  }
+
   const buryCardIds: [string, string, string] = [
-    scored[0].card.id,
-    scored[1].card.id,
-    scored[2].card.id,
+    chosen[0].id,
+    chosen[1].id,
+    chosen[2].id,
   ];
 
   return { buryCardIds, trumpSuit };
@@ -250,12 +258,19 @@ function cardPowerRank(card: Card, trumpSuit: TrumpSuit): number {
   return trumpBonus + suited.rankOrder;
 }
 
-function isTigerAlreadyPlayed(state: GameState): boolean {
+function isSpecialAlreadyPlayed(
+  state: GameState,
+  predicate: (card: Card) => boolean,
+): boolean {
   for (const trick of state.completedTricks) {
-    if (trick.plays.some((p) => isTiger(p.card))) return true;
+    if (trick.plays.some((p) => predicate(p.card))) return true;
   }
-  if (state.currentTrick?.plays.some((p) => isTiger(p.card))) return true;
+  if (state.currentTrick?.plays.some((p) => predicate(p.card))) return true;
   return false;
+}
+
+function isTigerAlreadyPlayed(state: GameState): boolean {
+  return isSpecialAlreadyPlayed(state, isTiger);
 }
 
 export function chooseAiCard(state: GameState, seat: Seat): Card {
@@ -330,10 +345,14 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
     (sum, p) => sum + getCardMoneyValue(p.card),
     0,
   );
-  const bearOnTable = trick.plays.some((p) => isBear(p.card));
-  const bullOnTable = trick.plays.some((p) => isBull(p.card));
+  const bullIdx = trick.plays.findIndex((p) => isBull(p.card));
+  const bearIdx = trick.plays.findIndex((p) => isBear(p.card));
+  const bearCurrentlyActive = bearIdx !== -1 && bearIdx > bullIdx;
+  const bullCurrentlyActive = bullIdx !== -1 && bullIdx > bearIdx;
   const bullInLegal = legalCards.find(isBull);
   const bearInLegal = legalCards.find(isBear);
+  const bearStillOut =
+    !isSpecialAlreadyPlayed(state, isBear) && !state.hands[seat].some(isBear);
 
   const tigerSafe =
     isTigerAlreadyPlayed(state) || state.hands[seat].some(isTiger);
@@ -350,11 +369,19 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
 
   // Case 1: Partner is safely winning this trick!
   if (partnerLikelySafe) {
-    // Play Bull to DOUBLE big Money tricks partner is winning (unless Bear already cancelled it!)
+    // Bull & Bear Order-Matters Rule:
+    // - If Bear is ALREADY active on this trick, playing Bull AFTER Bear overrides Bear
+    //   and flips $0 -> 2x Money!
+    // - If no Bear is on the table, prefer playing Bull in 4th seat (or when Bear is already gone)
+    //   so an opponent acting after us can't counter Bull with Bear.
     if (
       bullInLegal &&
-      !bearOnTable &&
-      (tableMoney >= 25_000 || (tableMoney >= 15_000 && trick.trickNumber >= 8))
+      ((bearCurrentlyActive && tableMoney >= 15_000) ||
+        (!bearCurrentlyActive &&
+          (isFourthSeat || !bearStillOut) &&
+          (tableMoney >= 25_000 ||
+            (tableMoney >= 15_000 && trick.trickNumber >= 8))) ||
+        (!bearCurrentlyActive && tableMoney >= 45_000))
     ) {
       return bullInLegal;
     }
@@ -364,8 +391,8 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
       (c) => !isTiger(c) && !isBull(c) && !isBear(c),
     );
     if (safeFeeds.length > 0) {
-      if (bearOnTable) {
-        // Bear cancelled this trick's Money -> don't waste Money cards here!
+      if (bearCurrentlyActive) {
+        // Bear is currently wiping this trick to $0 -> don't feed Money cards here!
         return [...safeFeeds].sort((a, b) => {
           const moneyDiff = getCardMoneyValue(a) - getCardMoneyValue(b);
           if (moneyDiff !== 0) return moneyDiff;
@@ -388,13 +415,14 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
   );
 
   if (!partnerIsWinning) {
-    // If opponents are winning a huge Money trick (or Bull-doubled trick) and we hold Bear,
-    // check whether we should wipe it with Bear (especially if we can't win cheaply!)
+    // Bull & Bear Order-Matters Rule:
+    // Playing Bear AFTER an active Bull overrides Bull and wipes 2x -> $0!
+    // Also dump Bear onto big un-winnable opponent Money tricks (prefer 4th seat or when Bull is already played).
     const cheapNonTigerWin = winningCards.find((c) => !isTiger(c));
     if (
       bearInLegal &&
-      !bearOnTable &&
-      ((bullOnTable && tableMoney >= 10_000) ||
+      !bearCurrentlyActive &&
+      ((bullCurrentlyActive && tableMoney >= 10_000) ||
         (!cheapNonTigerWin && tableMoney >= 25_000) ||
         (winningCards.length === 0 && tableMoney >= 15_000))
     ) {
@@ -402,7 +430,7 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
     }
 
     // Try to win the trick if valuable or cheap
-    if (winningCards.length > 0 && !bearOnTable) {
+    if (winningCards.length > 0 && !bearCurrentlyActive) {
       const sortedWinners = [...winningCards].sort(
         (a, b) => cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit),
       );
@@ -410,7 +438,7 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
 
       const worthSpendingTiger =
         tableMoney >= 25_000 ||
-        (bullOnTable && tableMoney >= 10_000) ||
+        (bullCurrentlyActive && tableMoney >= 10_000) ||
         trick.trickNumber >= 10;
 
       if (!isTiger(cheapestWin) || worthSpendingTiger) {

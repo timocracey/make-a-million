@@ -53,11 +53,16 @@ function formatTrickResolutionHeadline(
   winnerName: string,
   res: TrickResolution,
 ): string {
-  if (res.hadBear) {
-    return `${winnerName} wins $0 (Bear!)`;
+  const bothPlayed = res.hadBull && res.hadBear;
+  if (res.multiplier === 0) {
+    return bothPlayed
+      ? `${winnerName} wins $0 — $0 Bear (last played)!`
+      : `${winnerName} wins $0 (Bear!)`;
   }
-  if (res.hadBull) {
-    return `${winnerName} wins +${formatMoney(res.trickValue)} (2× Bull!)`;
+  if (res.multiplier === 2) {
+    return bothPlayed
+      ? `${winnerName} wins +${formatMoney(res.trickValue)} — 2× Bull (last played)!`
+      : `${winnerName} wins +${formatMoney(res.trickValue)} (2× Bull!)`;
   }
   if (res.trickValue > 0) {
     return `${winnerName} wins +${formatMoney(res.trickValue)}`;
@@ -119,21 +124,75 @@ export function GameTable({
     [game.myHand, selectedBuryIds],
   );
 
-  const handleToggleBuryCard = (cardId: string) => {
+  // Nest discard rule: must discard non-Money ($0) cards first; Money cards only allowed if < 3 non-Money in hand
+  const nonMoneyInHandCount = useMemo(
+    () => game.myHand.filter((c) => c.moneyValue === 0).length,
+    [game.myHand],
+  );
+  const requiredNonMoney = Math.min(3, nonMoneyInHandCount);
+  const maxMoneyAllowed = 3 - requiredNonMoney;
+  const selectedNonMoneyCount = useMemo(
+    () => selectedBuryCards.filter((c) => c.moneyValue === 0).length,
+    [selectedBuryCards],
+  );
+  const selectedMoneyCount = selectedBuryCards.length - selectedNonMoneyCount;
+
+  const isCardAllowedForNest = (card: Card): boolean => {
+    if (!isMyNestPhase) return false;
+    if (selectedBuryIds.includes(card.id)) return true;
+    if (card.moneyValue === 0) return true;
+    if (maxMoneyAllowed === 0) return false;
+    // Forced case (nonMoneyInHandCount < 3): require selecting all non-Money cards first
+    return (
+      selectedNonMoneyCount >= requiredNonMoney &&
+      selectedMoneyCount < maxMoneyAllowed
+    );
+  };
+
+  const handleToggleBuryCard = (card: Card) => {
     if (!isMyNestPhase) return;
+    if (!isCardAllowedForNest(card)) return;
+
     setSelectedBuryIds((prev) => {
-      if (prev.includes(cardId)) {
-        return prev.filter((id) => id !== cardId);
+      if (prev.includes(card.id)) {
+        const next = prev.filter((id) => id !== card.id);
+        // If deselecting a non-Money card drops below requiredNonMoney, clear any selected Money cards too
+        if (card.moneyValue === 0) {
+          const nextNonMoney = next.filter((id) => {
+            const c = game.myHand.find((h) => h.id === id);
+            return c && c.moneyValue === 0;
+          });
+          if (nextNonMoney.length < requiredNonMoney) {
+            return nextNonMoney;
+          }
+        }
+        return next;
       }
       if (prev.length < 3) {
-        return [...prev, cardId];
+        return [...prev, card.id];
       }
-      return [prev[1], prev[2], cardId];
+      // Replace oldest selection of the same money category (so we never drop a required non-Money card)
+      const sameCategoryIdx = prev.findIndex((id) => {
+        const c = game.myHand.find((h) => h.id === id);
+        return c && (c.moneyValue === 0) === (card.moneyValue === 0);
+      });
+      if (sameCategoryIdx !== -1) {
+        const copy = [...prev];
+        copy.splice(sameCategoryIdx, 1);
+        return [...copy, card.id];
+      }
+      return [prev[1], prev[2], card.id];
     });
   };
 
   const handleConfirmContract = () => {
-    if (selectedBuryIds.length !== 3 || !selectedTrump) return;
+    if (
+      selectedBuryIds.length !== 3 ||
+      selectedNonMoneyCount < requiredNonMoney ||
+      !selectedTrump
+    ) {
+      return;
+    }
     onConfirmNestAndTrump(
       [selectedBuryIds[0], selectedBuryIds[1], selectedBuryIds[2]],
       selectedTrump,
@@ -382,14 +441,18 @@ export function GameTable({
                     <p className="text-xs sm:text-sm font-bold text-amber-100 mt-0.5">
                       {getDisplayName(lastCompletedTrick.winner)} (
                       {lastCompletedTrick.winnerTeam}){' '}
-                      {lastCompletedTrick.hadBear ? (
+                      {lastCompletedTrick.multiplier === 0 ? (
                         <span className="text-rose-300 font-ledger">
-                          $0 (Bear!)
+                          {lastCompletedTrick.hadBull
+                            ? '$0 Bear (last played)!'
+                            : '$0 (Bear!)'}
                         </span>
-                      ) : lastCompletedTrick.hadBull ? (
+                      ) : lastCompletedTrick.multiplier === 2 ? (
                         <span className="text-amber-300 font-ledger">
-                          +{formatMoney(lastCompletedTrick.cardPoints)} (2×
-                          Bull!)
+                          +{formatMoney(lastCompletedTrick.cardPoints)}{' '}
+                          {lastCompletedTrick.hadBear
+                            ? '2× Bull (last played)!'
+                            : '(2× Bull!)'}
                         </span>
                       ) : lastCompletedTrick.cardPoints > 0 ? (
                         <span className="text-emerald-300 font-ledger">
@@ -575,18 +638,18 @@ export function GameTable({
                     >
                       <div
                         className={`animate-card-play inline-flex items-center gap-2 rounded-2xl border-2 px-4 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.85)] backdrop-blur-md text-xs sm:text-sm font-extrabold tracking-wide ${
-                          trickResolution.hadBear
+                          trickResolution.multiplier === 0
                             ? 'border-rose-400 bg-rose-950/95 text-rose-100'
-                            : trickResolution.hadBull
+                            : trickResolution.multiplier === 2
                               ? 'border-amber-300 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 text-emerald-950'
                               : 'border-amber-300/85 bg-[#062216]/95 text-amber-100'
                         }`}
                       >
                         <Trophy
                           className={`w-4 h-4 shrink-0 ${
-                            trickResolution.hadBear
+                            trickResolution.multiplier === 0
                               ? 'text-rose-300'
-                              : trickResolution.hadBull
+                              : trickResolution.multiplier === 2
                                 ? 'text-emerald-950'
                                 : 'text-amber-300'
                           }`}
@@ -612,13 +675,17 @@ export function GameTable({
                       </span>{' '}
                       ({lastCompletedTrick.winnerTeam})
                     </span>
-                    {lastCompletedTrick.hadBear ? (
+                    {lastCompletedTrick.multiplier === 0 ? (
                       <span className="rounded-full bg-rose-500/85 px-2 py-0.5 font-ledger text-[10px] font-extrabold text-white">
-                        BEAR $0!
+                        {lastCompletedTrick.hadBull
+                          ? '$0 BEAR (LAST PLAYED)!'
+                          : 'BEAR $0!'}
                       </span>
-                    ) : lastCompletedTrick.hadBull ? (
+                    ) : lastCompletedTrick.multiplier === 2 ? (
                       <span className="rounded-full bg-amber-400 px-2 py-0.5 font-ledger text-[10px] font-extrabold text-emerald-950">
-                        2× BULL +{formatShortMoney(lastCompletedTrick.cardPoints)}
+                        {lastCompletedTrick.hadBear
+                          ? `2× BULL (LAST PLAYED)! +${formatShortMoney(lastCompletedTrick.cardPoints)}`
+                          : `2× BULL +${formatShortMoney(lastCompletedTrick.cardPoints)}`}
                       </span>
                     ) : lastCompletedTrick.cardPoints > 0 ? (
                       <span className="font-ledger font-bold text-amber-300">
@@ -657,6 +724,8 @@ export function GameTable({
               declarerName={declarerName}
               bidAmount={game.contract.bidAmount}
               selectedBuryCards={selectedBuryCards}
+              requiredNonMoney={requiredNonMoney}
+              maxMoneyAllowed={maxMoneyAllowed}
               selectedTrump={selectedTrump}
               isBusy={isBusy}
               onSelectTrump={setSelectedTrump}
@@ -705,19 +774,22 @@ export function GameTable({
             {game.myHand.map((card) => {
               const isSelectedForNest =
                 isMyNestPhase && selectedBuryIds.includes(card.id);
+              const isNestCardAllowed = isMyNestPhase && isCardAllowedForNest(card);
+              const isNestCardDimmed = isMyNestPhase && !isNestCardAllowed;
               const isLegalPlay =
                 game.phase === 'playing' &&
                 !isResolvingTrick &&
                 isMyTurn &&
                 legalSet.has(card.id);
               const isDimmed =
-                game.phase === 'playing' &&
-                !isResolvingTrick &&
-                isMyTurn &&
-                !legalSet.has(card.id);
+                isNestCardDimmed ||
+                (game.phase === 'playing' &&
+                  !isResolvingTrick &&
+                  isMyTurn &&
+                  !legalSet.has(card.id));
 
-              const handleClick = isMyNestPhase
-                ? () => handleToggleBuryCard(card.id)
+              const handleClick = isNestCardAllowed
+                ? () => handleToggleBuryCard(card)
                 : isLegalPlay && !isBusy
                   ? () => onPlayCard(card.id)
                   : undefined;
@@ -727,7 +799,7 @@ export function GameTable({
                   key={card.id}
                   card={card}
                   size="md"
-                  playable={isLegalPlay || isMyNestPhase}
+                  playable={isLegalPlay || isNestCardAllowed}
                   dimmed={isDimmed}
                   selected={isSelectedForNest}
                   selectedLabel="NEST"
