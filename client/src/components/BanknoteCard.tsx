@@ -78,7 +78,7 @@ function NumberCornerIndex({
 
   return (
     <div
-      className={`inline-flex items-baseline gap-[2px] leading-none ${meta.textClass}`}
+      className={`flex items-baseline gap-[2px] leading-none ${meta.textClass}`}
     >
       <span
         className={`font-banknote font-black tracking-tight leading-none ${
@@ -120,7 +120,7 @@ function MoneyCornerIndex({
   const thousands = String(Math.round(moneyValue / 1_000));
 
   return (
-    <div className={`inline-flex items-end leading-none ${meta.textClass}`}>
+    <div className={`flex items-end leading-none ${meta.textClass}`}>
       <span
         className={`self-start font-banknote font-extrabold leading-none mr-[0.5px] ${
           size === 'sm'
@@ -193,7 +193,7 @@ function SpecialCornerIndex({
 
   if (special === 'tiger') {
     return (
-      <div className="inline-flex items-center gap-[2px] leading-none text-[#161616]">
+      <div className="flex items-center gap-[2px] leading-none text-[#161616]">
         <img
           src={tigerArt}
           alt=""
@@ -201,7 +201,7 @@ function SpecialCornerIndex({
           className={`${iconCls} object-contain shrink-0`}
         />
         <span
-          className={`font-banknote font-black uppercase tracking-tight ${textCls}`}
+          className={`font-banknote font-black uppercase tracking-tight leading-none ${textCls}`}
         >
           TIGER
         </span>
@@ -210,7 +210,7 @@ function SpecialCornerIndex({
   }
   if (special === 'bull') {
     return (
-      <div className="inline-flex items-center gap-[2px] leading-none text-[#d9232e]">
+      <div className="flex items-center gap-[2px] leading-none text-[#d9232e]">
         <img
           src={bullArt}
           alt=""
@@ -218,7 +218,7 @@ function SpecialCornerIndex({
           className={`${iconCls} object-contain shrink-0`}
         />
         <span
-          className={`font-banknote font-black uppercase tracking-tight ${textCls}`}
+          className={`font-banknote font-black uppercase tracking-tight leading-none ${textCls}`}
         >
           BULL
         </span>
@@ -226,7 +226,7 @@ function SpecialCornerIndex({
     );
   }
   return (
-    <div className="inline-flex items-center gap-[2px] leading-none text-[#0f766e]">
+    <div className="flex items-center gap-[2px] leading-none text-[#0f766e]">
       <img
         src={bearArt}
         alt=""
@@ -234,7 +234,7 @@ function SpecialCornerIndex({
         className={`${iconCls} object-contain shrink-0`}
       />
       <span
-        className={`font-banknote font-black uppercase tracking-tight ${textCls}`}
+        className={`font-banknote font-black uppercase tracking-tight leading-none ${textCls}`}
       >
         BEAR
       </span>
@@ -473,10 +473,10 @@ export function BanknoteCard({
       disabled={!interactive}
       onClick={interactive ? onClick : undefined}
       aria-label={ariaLabel}
-      className={`relative box-border select-none overflow-hidden border border-[#d6ccb8] packard-card-face transition-all duration-150 ${stateClasses}`}
+      className={`relative box-border p-0 leading-none select-none overflow-hidden border border-[#d6ccb8] packard-card-face transition-all duration-150 ${stateClasses}`}
     >
-      {/* Top-Left Corner Index */}
-      <div className="pointer-events-none absolute top-[4px] left-[5px] z-10">
+      {/* Top-Left Corner Index (flex + leading-none avoids inherited 24px inline line-box strut) */}
+      <div className="pointer-events-none absolute top-[4px] left-[5px] z-10 flex items-start leading-none">
         {renderCornerIndex()}
       </div>
 
@@ -490,32 +490,42 @@ export function BanknoteCard({
       </div>
 
       {/* Mirrored Bottom-Right Corner Index (rotate-180) */}
-      <div className="pointer-events-none absolute bottom-[4px] right-[5px] z-10 rotate-180">
+      <div className="pointer-events-none absolute bottom-[4px] right-[5px] z-10 rotate-180 flex items-start leading-none">
         {renderCornerIndex()}
       </div>
 
       {/* Selected-to-Bury Badge (top-right so top-left index stays readable) */}
       {selected && (
-        <div className="pointer-events-none absolute top-[3px] right-[3px] z-20">
-          <span className="inline-block rounded-full bg-amber-400 border border-amber-700/30 px-1.5 py-[1px] text-[8px] font-black tracking-wider text-emerald-950 shadow">
+        <div className="pointer-events-none absolute top-[3px] right-[3px] z-20 flex leading-none">
+          <span className="rounded-full bg-amber-400 border border-amber-700/30 px-1.5 py-[1.5px] text-[7.5px] font-black leading-none tracking-wider text-emerald-950 shadow">
             {selectedLabel}
           </span>
         </div>
       )}
 
-      {/* Winning Card Badge (bottom-left so bottom-right mirrored index stays clear) */}
+      {/* Winning Card Badge (compact top-right WIN on sm so bottom-right $40,000 never collides; bottom-left WINNER on md/lg) */}
       {winning && !selected && (
-        <div className="pointer-events-none absolute bottom-[3px] left-[3px] z-20">
-          <span className="inline-block rounded-full bg-amber-400 border border-amber-700/30 px-1.5 py-[1px] text-[7.5px] font-black tracking-wider text-emerald-950 shadow">
-            WINNER
+        <div
+          className={`pointer-events-none absolute z-20 flex leading-none ${
+            size === 'sm' ? 'top-[3px] right-[3px]' : 'bottom-[3px] left-[3px]'
+          }`}
+        >
+          <span
+            className={`rounded-full bg-amber-400 border border-amber-700/30 font-black leading-none tracking-wider text-emerald-950 shadow ${
+              size === 'sm'
+                ? 'px-1 py-[1.5px] text-[6px]'
+                : 'px-1.5 py-[1.5px] text-[6.5px] sm:text-[7px]'
+            }`}
+          >
+            {size === 'sm' ? 'WIN' : 'WINNER'}
           </span>
         </div>
       )}
 
       {/* Widow Origin Badge (bottom-left; stays visible even on dimmed Widow Money cards) */}
       {fromWidow && !winning && (
-        <div className="pointer-events-none absolute bottom-[3px] left-[3px] z-20">
-          <span className="inline-block rounded-full border border-amber-700/40 bg-amber-400 px-1.5 py-[1px] text-[7.5px] font-black tracking-wider text-emerald-950 shadow-md">
+        <div className="pointer-events-none absolute bottom-[3px] left-[3px] z-20 flex leading-none">
+          <span className="rounded-full border border-amber-700/40 bg-amber-400 px-1.5 py-[1.5px] text-[7px] font-black leading-none tracking-wider text-emerald-950 shadow-md">
             WIDOW
           </span>
         </div>
