@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyAiTurn,
+  canLaterOpponentTrumpSuit,
   chooseAiBidAction,
   chooseAiCard,
   chooseAiNestAndTrump,
+  inferKnownVoids,
 } from './ai.js';
 import { RANK_SPEC_BY_ID } from './config.js';
 import {
@@ -270,5 +272,193 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
     const next = applyAiTurn(customState, 'east', createSeededRng(5));
     expect(next.phase).toBe('playing');
     expect(next.buriedCards).toHaveLength(3);
+  });
+
+  it('infers suit voids from prior tricks (off-suit color or Bear) and avoids leading high Money into a known opponent ruff', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(41) });
+
+    // Completed Trick 1: Green was led; West played Bear (proving West is void in Green!)
+    const trick1 = {
+      trickNumber: 1,
+      leader: 'north' as const,
+      plays: [
+        { seat: 'north' as const, card: makeSuited('green', '11') },
+        { seat: 'east' as const, card: makeSuited('green', '7') },
+        { seat: 'south' as const, card: makeSuited('green', '4') },
+        { seat: 'west' as const, card: BEAR },
+      ],
+      winner: 'north' as const,
+      winnerTeam: 'NS' as const,
+      rawMoneyPoints: 0,
+      hadBull: false,
+      hadBear: true,
+      multiplier: 0 as const,
+      cardPoints: 0,
+    };
+
+    // Trick 2: South is on lead holding Green $40k, Green $30k, and safe Yellow 3 (Red is trump)
+    const state: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'north',
+        declaringTeam: 'NS',
+        bidAmount: 225_000,
+        trumpSuit: 'red',
+      },
+      completedTricks: [trick1],
+      hands: {
+        north: [makeSuited('yellow', '11')],
+        east: [makeSuited('yellow', '9')],
+        south: [
+          makeSuited('green', '40k'),
+          makeSuited('green', '30k'),
+          makeSuited('yellow', '3'),
+        ],
+        west: [makeSuited('red', '8')],
+      },
+      currentTrick: {
+        trickNumber: 2,
+        leader: 'south',
+        plays: [],
+      },
+    };
+
+    const voids = inferKnownVoids(state);
+    expect(voids.west.has('green')).toBe(true);
+    expect(voids.west.has('red')).toBe(false);
+    expect(canLaterOpponentTrumpSuit(state, 'south', 'green', voids)).toBe(true);
+    expect(canLaterOpponentTrumpSuit(state, 'south', 'yellow', voids)).toBe(false);
+
+    // South must NOT lead Green $40k or $30k into West's known Green void + Red trump!
+    const chosen = chooseAiCard(state, 'south');
+    expect(chosen.id).toBe('yellow-3');
+  });
+
+  it('draws out opposing trumps before leading big side-suit Money cards', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(42) });
+
+    // South is on lead holding Tiger + Red trumps + Green $40k while opponents still hold trumps
+    const state: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'south',
+        declaringTeam: 'NS',
+        bidAmount: 250_000,
+        trumpSuit: 'red',
+      },
+      completedTricks: [],
+      hands: {
+        north: [makeSuited('yellow', '8')],
+        east: [makeSuited('red', '7')],
+        south: [
+          TIGER,
+          makeSuited('red', '11'),
+          makeSuited('green', '40k'),
+          makeSuited('yellow', '2'),
+        ],
+        west: [makeSuited('red', '4')],
+      },
+      currentTrick: {
+        trickNumber: 1,
+        leader: 'south',
+        plays: [],
+      },
+    };
+
+    const chosen = chooseAiCard(state, 'south');
+    expect(chosen.id).toBe('tiger');
+  });
+
+  it('avoids playing a high Money card when following a non-trump suit that a later opponent is known void in and can trump', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(43) });
+
+    // Trick 1 proved West is void in Green (West played Black 1 on a Green lead)
+    const trick1 = {
+      trickNumber: 1,
+      leader: 'north' as const,
+      plays: [
+        { seat: 'north' as const, card: makeSuited('green', '9') },
+        { seat: 'east' as const, card: makeSuited('green', '8') },
+        { seat: 'south' as const, card: makeSuited('green', '7') },
+        { seat: 'west' as const, card: makeSuited('black', '1') },
+      ],
+      winner: 'north' as const,
+      winnerTeam: 'NS' as const,
+      rawMoneyPoints: 0,
+      hadBull: false,
+      hadBear: false,
+      multiplier: 1 as const,
+      cardPoints: 0,
+    };
+
+    // Trick 2: East leads Green 11, South (2nd seat) holds Green $40k and Green 2; West acts 4th and is void in Green!
+    const state: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'east',
+        declaringTeam: 'EW',
+        bidAmount: 225_000,
+        trumpSuit: 'red',
+      },
+      completedTricks: [trick1],
+      hands: {
+        north: [makeSuited('green', '3')],
+        east: [makeSuited('black', '4')],
+        south: [makeSuited('green', '40k'), makeSuited('green', '2')],
+        west: [makeSuited('red', '11')],
+      },
+      currentTrick: {
+        trickNumber: 2,
+        leader: 'east',
+        plays: [{ seat: 'east', card: makeSuited('green', '11') }],
+      },
+    };
+
+    // South must duck with Green 2 instead of feeding Green $40k into West's known Green void + trump!
+    const chosen = chooseAiCard(state, 'south');
+    expect(chosen.id).toBe('green-2');
+  });
+
+  it('holds Bull in 3rd seat when Bear is still unplayed so 4th seat opponent cannot override Bull with Bear', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(44) });
+
+    // North (partner) played Tiger winning $40k in 2nd seat; South (3rd seat) holds Bull and Black 2;
+    // West (4th seat opponent) acts after South and Bear has NOT been played yet!
+    const state: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'north',
+        declaringTeam: 'NS',
+        bidAmount: 250_000,
+        trumpSuit: 'red',
+      },
+      completedTricks: [],
+      hands: {
+        north: [makeSuited('red', '11')],
+        east: [makeSuited('yellow', '3')],
+        south: [BULL, makeSuited('black', '2')],
+        west: [BEAR],
+      },
+      currentTrick: {
+        trickNumber: 2,
+        leader: 'east',
+        plays: [
+          { seat: 'east', card: makeSuited('yellow', '40k') },
+          { seat: 'north', card: TIGER },
+        ],
+      },
+    };
+
+    // Because Bear is still unplayed and West acts 4th, South should hold Bull instead of exposing it!
+    const chosen = chooseAiCard(state, 'south');
+    expect(chosen.id).toBe('black-2');
   });
 });
