@@ -436,26 +436,31 @@ export function BanknoteCard({
     }
 
     // Regular number card -> dead-center inline SVG numeral inside red square
-    // (eliminates font descender/baseline vertical offset across all browsers & card sizes)
+    // Uses classic lining serif numerals (lnum=1, onum=0) so 3, 4, 7, 9 never drop below baseline
     const meta = SUIT_META[card.suit];
     const numeral = RANK_SHORT_LABEL[card.rank];
     const isDoubleDigit = numeral.length > 1;
     return (
       <svg
         viewBox="0 0 100 100"
-        className="w-full h-full block select-none"
+        className={`w-full h-full block select-none ${meta.textClass}`}
         aria-hidden="true"
       >
         <text
           x="50"
-          y="52"
+          y="50"
           textAnchor="middle"
-          dominantBaseline="central"
-          fill={meta.inkHex}
-          fontFamily="'Playfair Display', Georgia, 'Times New Roman', serif"
-          fontWeight="900"
-          fontSize={isDoubleDigit ? 74 : 94}
-          letterSpacing={isDoubleDigit ? -3 : 0}
+          dominantBaseline="middle"
+          dy="0.06em"
+          fill="currentColor"
+          className="font-serif font-bold"
+          style={{
+            fontFamily: "ui-serif, 'Times New Roman', Times, serif",
+            fontVariantNumeric: 'lining-nums',
+            fontFeatureSettings: '"lnum" 1, "onum" 0',
+          }}
+          fontSize={isDoubleDigit ? '64' : '74'}
+          letterSpacing={isDoubleDigit ? -2 : 0}
         >
           {numeral}
         </text>
@@ -479,7 +484,7 @@ export function BanknoteCard({
       {/* Centered Thin Red Square Border (#e03c45) */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <div
-          className={`border-[1.5px] border-[#e03c45] flex items-center justify-center overflow-hidden ${RED_SQUARE_CLASSES[size]}`}
+          className={`border-[1.5px] border-[#e03c45] p-0 flex items-center justify-center overflow-hidden ${RED_SQUARE_CLASSES[size]}`}
         >
           {renderCenterSquareContent()}
         </div>
