@@ -270,6 +270,7 @@ export const SUIT_META: Record<
     label: string;
     swatchClass: string;
     textClass: string;
+    inkHex: string;
     borderClass: string;
     bgSoftClass: string;
     pillClass: string;
@@ -277,35 +278,39 @@ export const SUIT_META: Record<
 > = {
   red: {
     label: 'Red',
-    swatchClass: 'bg-red-600',
-    textClass: 'text-red-700',
-    borderClass: 'border-red-600/80',
+    swatchClass: 'bg-[#d9232e]',
+    textClass: 'text-[#d9232e]',
+    inkHex: '#d9232e',
+    borderClass: 'border-[#d9232e]/80',
     bgSoftClass: 'bg-red-600/12',
-    pillClass: 'bg-red-600 text-white border-red-400',
+    pillClass: 'bg-[#d9232e] text-white border-red-400',
   },
   yellow: {
     label: 'Yellow',
-    swatchClass: 'bg-amber-400',
-    textClass: 'text-amber-700',
-    borderClass: 'border-amber-500/85',
+    swatchClass: 'bg-[#e5a800]',
+    textClass: 'text-[#cf9200]',
+    inkHex: '#cf9200',
+    borderClass: 'border-[#cf9200]/85',
     bgSoftClass: 'bg-amber-400/20',
     pillClass: 'bg-amber-400 text-amber-950 border-amber-200',
   },
   black: {
     label: 'Black',
-    swatchClass: 'bg-zinc-900',
-    textClass: 'text-zinc-900',
-    borderClass: 'border-zinc-800/85',
+    swatchClass: 'bg-[#161616]',
+    textClass: 'text-[#161616]',
+    inkHex: '#161616',
+    borderClass: 'border-[#161616]/85',
     bgSoftClass: 'bg-zinc-900/12',
     pillClass: 'bg-zinc-900 text-amber-100 border-zinc-500',
   },
   green: {
     label: 'Green',
-    swatchClass: 'bg-emerald-600',
-    textClass: 'text-emerald-800',
-    borderClass: 'border-emerald-700/80',
+    swatchClass: 'bg-[#138a36]',
+    textClass: 'text-[#138a36]',
+    inkHex: '#138a36',
+    borderClass: 'border-[#138a36]/80',
     bgSoftClass: 'bg-emerald-600/14',
-    pillClass: 'bg-emerald-600 text-white border-emerald-400',
+    pillClass: 'bg-[#138a36] text-white border-emerald-400',
   },
 };
 

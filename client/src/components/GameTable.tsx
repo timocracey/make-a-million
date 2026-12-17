@@ -386,7 +386,7 @@ export function GameTable({
             animatePlay
           />
         ) : (
-          <div className="w-[82px] h-[120px] sm:w-[90px] sm:h-[132px] rounded-xl border border-dashed border-amber-300/20 bg-emerald-950/25 flex items-center justify-center">
+          <div className="w-[84px] h-[124px] sm:w-[92px] sm:h-[136px] rounded-[9px] border border-dashed border-amber-300/20 bg-emerald-950/25 flex items-center justify-center">
             <span className="text-[10px] uppercase tracking-widest text-amber-200/25 font-semibold">
               {positionLabel}
             </span>

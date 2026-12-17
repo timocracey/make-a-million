@@ -28,29 +28,37 @@
     );
 }
 
-.banknote-paper {
-  background-color: #fbf5e6;
+.packard-card-face {
+  background-color: #faf7f0;
   background-image:
-    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.7) 0%, rgba(235, 222, 192, 0.45) 100%),
+    radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.55) 0%, rgba(235, 226, 206, 0.35) 100%),
     repeating-linear-gradient(
       0deg,
-      rgba(139, 108, 56, 0.04) 0px,
-      rgba(139, 108, 56, 0.04) 1px,
+      rgba(120, 96, 60, 0.025) 0px,
+      rgba(120, 96, 60, 0.025) 1px,
       transparent 1px,
-      transparent 5px
+      transparent 4px
     );
 }
 
-.tiger-paper {
-  background: linear-gradient(145deg, #3c1f05 0%, #7c3a06 45%, #231103 100%);
-}
-
-.bull-paper {
-  background: linear-gradient(145deg, #43100d 0%, #7f1d1d 48%, #260908 100%);
-}
-
-.bear-paper {
-  background: linear-gradient(145deg, #18202c 0%, #334155 48%, #0f172a 100%);
+.packard-card-back {
+  background-color: #e02838;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.08) 0%, rgba(120, 10, 22, 0.18) 100%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.06) 0px,
+      rgba(255, 255, 255, 0.06) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(110, 10, 20, 0.08) 0px,
+      rgba(110, 10, 20, 0.08) 1px,
+      transparent 1px,
+      transparent 4px
+    );
 }
 
 @keyframes cardPlayIn {
