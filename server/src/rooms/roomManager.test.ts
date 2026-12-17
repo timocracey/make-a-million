@@ -224,7 +224,7 @@ describe('RoomManager — solo play, private rooms, seat switching, hidden hands
 
     // Reject missing or NO_TRUMP declaration in RoomManager before confirming
     const eastNonMoneyIds = eastNestView.game!.myHand
-      .filter((c) => c.moneyValue === 0)
+      .filter((c) => c.kind === 'suited' && c.moneyValue === 0)
       .slice(0, 3)
       .map((c) => c.id);
     for (const badTrump of [null, undefined, 'no_trump', 'NO_TRUMP']) {

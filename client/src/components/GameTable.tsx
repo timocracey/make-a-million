@@ -129,21 +129,29 @@ export function GameTable({
     [game.myHand, selectedBuryIds],
   );
 
-  // Nest discard rule: must discard non-Money ($0) cards first; Money cards only allowed if < 3 non-Money in hand
+  // Widow discard rules:
+  // 1. Bear, Bull, and Tiger can never be discarded into the Widow.
+  // 2. Must discard suited non-Money ($0) cards first; Money cards only allowed if < 3 suited non-Money in hand.
   const nonMoneyInHandCount = useMemo(
-    () => game.myHand.filter((c) => c.moneyValue === 0).length,
+    () =>
+      game.myHand.filter((c) => c.kind === 'suited' && c.moneyValue === 0)
+        .length,
     [game.myHand],
   );
   const requiredNonMoney = Math.min(3, nonMoneyInHandCount);
   const maxMoneyAllowed = 3 - requiredNonMoney;
   const selectedNonMoneyCount = useMemo(
-    () => selectedBuryCards.filter((c) => c.moneyValue === 0).length,
+    () =>
+      selectedBuryCards.filter((c) => c.kind === 'suited' && c.moneyValue === 0)
+        .length,
     [selectedBuryCards],
   );
   const selectedMoneyCount = selectedBuryCards.length - selectedNonMoneyCount;
 
   const isCardAllowedForNest = (card: Card): boolean => {
     if (!isMyNestPhase) return false;
+    // Bear, Bull, and Tiger can never be placed into the Widow
+    if (card.kind === 'special') return false;
     if (selectedBuryIds.includes(card.id)) return true;
     if (card.moneyValue === 0) return true;
     if (maxMoneyAllowed === 0) return false;

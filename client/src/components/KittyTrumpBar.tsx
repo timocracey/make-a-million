@@ -53,16 +53,21 @@ export function KittyTrumpBar({
     0,
   );
   const selectedNonMoneyCount = selectedBuryCards.filter(
-    (c) => getCardMoneyValue(c) === 0,
+    (c) => c.kind === 'suited' && getCardMoneyValue(c) === 0,
   ).length;
+  const hasForbiddenSpecial = selectedBuryCards.some(
+    (c) => c.kind === 'special',
+  );
   const discardsValid =
-    selectedBuryCards.length === 3 && selectedNonMoneyCount >= requiredNonMoney;
+    selectedBuryCards.length === 3 &&
+    !hasForbiddenSpecial &&
+    selectedNonMoneyCount >= requiredNonMoney;
   const canConfirm = discardsValid && selectedTrump !== null;
 
   return (
     <div className="w-full max-w-4xl mx-auto rounded-2xl border-2 border-amber-400/60 bg-[#072318]/95 px-4 py-3.5 shadow-2xl backdrop-blur-md">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        {/* Step 1: Discard 3 cards to Nest */}
+        {/* Step 1: Discard 3 cards to Widow */}
         <div className="flex items-start gap-2.5">
           <div className="w-8 h-8 rounded-full bg-amber-400/20 border border-amber-300/50 flex items-center justify-center text-amber-300 shrink-0 mt-0.5">
             <Sparkles className="w-4 h-4" />
@@ -79,8 +84,8 @@ export function KittyTrumpBar({
               cards to return to the Widow —{' '}
               <span className="text-amber-200/90 font-medium">
                 {maxMoneyAllowed === 0
-                  ? 'Discard non-Money cards first ($0 cards only)'
-                  : `Discard all ${requiredNonMoney} non-Money card(s) first, then ${maxMoneyAllowed} Money card(s)`}
+                  ? 'Cannot discard Money, Bear, Bull, or Tiger into the Widow'
+                  : `Cannot discard Bear, Bull, or Tiger — pick all ${requiredNonMoney} non-Money card(s) first, then ${maxMoneyAllowed} Money card(s)`}
               </span>
               {buriedMoney > 0 && (
                 <span className="font-ledger text-amber-300 font-semibold ml-1">

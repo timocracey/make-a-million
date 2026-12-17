@@ -128,10 +128,11 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
               Widow, and <strong>must declare one of the 4 color suits</strong>{' '}
               (Red, Yellow, Black, or Green) as <strong>Trump</strong> on every
               hand (No Trump is not allowed).{' '}
-              <strong>No Money cards in the Widow unless forced:</strong> you
-              must discard non-Money ($0) cards first; only if you hold fewer
-              than 3 non-Money cards may you fill the remaining slot(s) with
-              Money cards (which still count for the declaring team).
+              <strong>Widow discard restrictions:</strong>{' '}
+              <strong>Bear, Bull, and Tiger can never be placed in the Widow</strong>,
+              and you cannot discard Money cards into the Widow unless forced
+              (holding fewer than 3 non-Money numbered cards; any forced Money
+              cards still count for the declaring team).
             </p>
           </section>
 

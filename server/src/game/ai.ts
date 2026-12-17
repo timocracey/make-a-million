@@ -193,23 +193,19 @@ export function chooseAiNestAndTrump(
   // Always declare one of the 4 color suits (Red, Yellow, Black, or Green) as Trump
   const trumpSuit: TrumpSuit = bestSuit;
 
-  // Higher discardScore = better candidate to bury face-down in the Nest.
-  // Official rule: Must discard non-Money ($0) cards first; only if holding < 3 non-Money
-  // cards may remaining Nest slots be filled with Money cards.
-  const scoreNonMoneyForBury = (card: Card): number => {
-    if (isTiger(card)) return -2_000_000;
-    if (isBull(card)) return -1_500_000;
-    if (isBear(card)) return -1_200_000;
-
-    const suited = card as SuitedCard;
-    const isTrump = suited.suit === trumpSuit;
-    const suitLen = bySuit[suited.suit].length;
+  // Official rules:
+  // 1. Never discard Bear, Bull, or Tiger into the Widow.
+  // 2. Must discard suited non-Money ($0) numbered cards first; only if holding < 3
+  //    suited non-Money cards may remaining Widow slots be filled with Money cards.
+  const scoreNonMoneyForBury = (card: SuitedCard): number => {
+    const isTrump = card.suit === trumpSuit;
+    const suitLen = bySuit[card.suit].length;
 
     let discardScore = 0;
     if (isTrump) {
-      discardScore -= 300_000 + suited.rankOrder * 8_000;
+      discardScore -= 300_000 + card.rankOrder * 8_000;
     } else {
-      discardScore += 120_000 - suited.rankOrder * 4_000;
+      discardScore += 120_000 - card.rankOrder * 4_000;
       if (suitLen === 1) discardScore += 45_000;
       else if (suitLen === 2) discardScore += 22_000;
       else if (suitLen === 3) discardScore += 10_000;
@@ -217,19 +213,18 @@ export function chooseAiNestAndTrump(
     return discardScore;
   };
 
-  const scoreMoneyForForcedBury = (card: Card): number => {
-    const suited = card as SuitedCard;
-    const isTrump = suited.suit === trumpSuit;
+  const scoreMoneyForForcedBury = (card: SuitedCard): number => {
+    const isTrump = card.suit === trumpSuit;
     // If forced to bury a Money card, prefer lowest-rank non-trump Money ($5k/$10k)
-    return (isTrump ? -200_000 : 0) - suited.moneyValue * 2 - suited.rankOrder * 1_000;
+    return (isTrump ? -200_000 : 0) - card.moneyValue * 2 - card.rankOrder * 1_000;
   };
 
   const nonMoneyCards = hand
-    .filter((c) => getCardMoneyValue(c) === 0)
+    .filter((c): c is SuitedCard => isSuited(c) && getCardMoneyValue(c) === 0)
     .sort((a, b) => scoreNonMoneyForBury(b) - scoreNonMoneyForBury(a));
 
   const moneyCards = hand
-    .filter((c) => getCardMoneyValue(c) > 0)
+    .filter((c): c is SuitedCard => isSuited(c) && getCardMoneyValue(c) > 0)
     .sort((a, b) => scoreMoneyForForcedBury(b) - scoreMoneyForForcedBury(a));
 
   const chosen: Card[] = nonMoneyCards.slice(0, 3);

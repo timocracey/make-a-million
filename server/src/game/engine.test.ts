@@ -241,9 +241,9 @@ describe('Bidding & 3-Card Nest Phase', () => {
       GameError,
     );
 
-    // Pick 3 non-Money cards (respecting the No Money in Nest unless forced rule)
+    // Pick 3 suited non-Money cards (respecting Widow discard rules)
     const nonMoneyIds = state.hands.south
-      .filter((c) => c.moneyValue === 0)
+      .filter((c) => c.kind === 'suited' && c.moneyValue === 0)
       .slice(0, 3)
       .map((c) => c.id);
     const playing = resolveNestAndTrump(state, 'south', nonMoneyIds, 'green');
@@ -263,9 +263,11 @@ describe('Bidding & 3-Card Nest Phase', () => {
     state = passBid(state, 'west');
     state = passBid(state, 'north');
 
-    // Case 1: Normal hand with plenty of non-Money cards -> burying a Money card is rejected
+    // Case 1: Normal hand with plenty of suited non-Money cards -> burying a Money card is rejected
     const eastMoney = state.hands.east.find((c) => c.moneyValue > 0)!;
-    const eastNonMoney = state.hands.east.filter((c) => c.moneyValue === 0);
+    const eastNonMoney = state.hands.east.filter(
+      (c) => c.kind === 'suited' && c.moneyValue === 0,
+    );
     expect(eastNonMoney.length).toBeGreaterThanOrEqual(3);
 
     expect(() =>
@@ -344,6 +346,70 @@ describe('Bidding & 3-Card Nest Phase', () => {
     expect(resolved.hands.east).toHaveLength(13);
   });
 
+  it('rejects discarding Bear, Bull, or Tiger into the Widow', () => {
+    let state = createGame({ dealer: 'north', rng: createSeededRng(16) });
+    state = placeBid(state, 'east', 175_000);
+    state = passBid(state, 'south');
+    state = passBid(state, 'west');
+    state = passBid(state, 'north');
+
+    const handWithSpecials: Card[] = [
+      TIGER,
+      BULL,
+      BEAR,
+      makeSuited('red', '40k'),
+      makeSuited('red', '30k'),
+      makeSuited('red', '15k'),
+      makeSuited('red', '10k'),
+      makeSuited('red', '5k'),
+      makeSuited('yellow', '40k'),
+      makeSuited('yellow', '30k'),
+      makeSuited('green', '1'),
+      makeSuited('green', '2'),
+      makeSuited('green', '3'),
+      makeSuited('black', '4'),
+      makeSuited('black', '7'),
+      makeSuited('black', '8'),
+    ];
+    const specialState: GameState = {
+      ...state,
+      hands: {
+        ...state.hands,
+        east: handWithSpecials,
+      },
+    };
+
+    for (const specialId of ['bear', 'bull', 'tiger']) {
+      let caught: unknown = null;
+      try {
+        resolveNestAndTrump(
+          specialState,
+          'east',
+          [specialId, 'green-1', 'green-2'],
+          'red',
+        );
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(GameError);
+      expect((caught as GameError).code).toBe('SPECIAL_CARD_IN_WIDOW_FORBIDDEN');
+    }
+
+    // Valid discard of 3 plain non-Money suited cards succeeds
+    const valid = resolveNestAndTrump(
+      specialState,
+      'east',
+      ['green-1', 'green-2', 'green-3'],
+      'red',
+    );
+    expect(valid.phase).toBe('playing');
+    expect(valid.buriedCards.map((c) => c.id)).toEqual([
+      'green-1',
+      'green-2',
+      'green-3',
+    ]);
+  });
+
   it('rejects null, undefined, NO_TRUMP, or invalid Trump suits when confirming the Nest contract', () => {
     let state = createGame({ dealer: 'north', rng: createSeededRng(18) });
     state = placeBid(state, 'east', 175_000);
@@ -352,7 +418,7 @@ describe('Bidding & 3-Card Nest Phase', () => {
     state = passBid(state, 'north');
 
     const nonMoneyIds = state.hands.east
-      .filter((c) => c.moneyValue === 0)
+      .filter((c) => c.kind === 'suited' && c.moneyValue === 0)
       .slice(0, 3)
       .map((c) => c.id);
 
@@ -688,11 +754,11 @@ describe('Full 13-Trick Hand Scoring (Nest Money, Bull 2x, Bear $0, Set Penalty)
     state = passBid(state, 'south');
     state = passBid(state, 'west');
 
-    // North buries 3 non-Money cards (Bear, Red-1, Red-2 -> $0 Nest), keeps Tiger + Bull + 11 Reds
+    // North buries 3 plain non-Money cards (Red-1, Red-2, Red-3 -> $0 Widow), keeps Tiger + Bull + Bear + 10 Reds
     state = resolveNestAndTrump(
       state,
       'north',
-      ['bear', 'red-1', 'red-2'],
+      ['red-1', 'red-2', 'red-3'],
       'red',
     );
 
@@ -802,7 +868,7 @@ describe('Full 13-Trick Hand Scoring (Nest Money, Bull 2x, Bear $0, Set Penalty)
     state = resolveNestAndTrump(
       state,
       'north',
-      ['bear', 'red-1', 'red-2'],
+      ['red-1', 'red-2', 'red-3'],
       'red',
     );
     state = playFullHand(state);
@@ -881,7 +947,7 @@ describe('Full 13-Trick Hand Scoring (Nest Money, Bull 2x, Bear $0, Set Penalty)
     expect(r3.ewCumulative).toBe(r2.ewCumulative + r3.ewRoundDelta);
 
     // Round 4 (Dealer: South -> West bids first):
-    // West (EW) bids $200,000, buries 3 non-Money cards (Bear, Green-1, Green-2), names Green trump -> EW MAKES bid!
+    // West (EW) bids $200,000, buries 3 plain non-Money cards (Green-1, Green-2, Green-3), names Green trump -> EW MAKES bid!
     state = startNextHand(state, createSeededRng(4), buildCleanColorDeck());
     state = placeBid(state, 'west', 200_000);
     state = passBid(state, 'north');
@@ -890,7 +956,7 @@ describe('Full 13-Trick Hand Scoring (Nest Money, Bull 2x, Bear $0, Set Penalty)
     state = resolveNestAndTrump(
       state,
       'west',
-      ['bear', 'green-1', 'green-2'],
+      ['green-1', 'green-2', 'green-3'],
       'green',
     );
     state = playFullHand(state);

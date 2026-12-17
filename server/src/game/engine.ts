@@ -554,26 +554,34 @@ export function resolveNestAndTrump(
     buriedCards.push(found);
   }
 
-  // No Money cards in the Nest unless forced:
-  // If the declarer holds >= nestSize non-Money cards, all discarded cards must be non-Money.
-  // If they hold fewer than nestSize non-Money cards, they must discard all non-Money cards first
-  // and may only fill the remaining (nestSize - nonMoneyCount) slots with Money cards.
-  const nonMoneyInHandCount = declarerHand.filter(
-    (c) => getCardMoneyValue(c) === 0,
+  // Disallow Bear, Bull, and Tiger in the Widow
+  const forbiddenSpecial = buriedCards.find((c) => c.kind === 'special');
+  if (forbiddenSpecial) {
+    throw new GameError(
+      'SPECIAL_CARD_IN_WIDOW_FORBIDDEN',
+      'Cannot place Bear, Bull, or Tiger into the Widow.',
+    );
+  }
+
+  // No Money cards in the Widow unless forced:
+  // Only suited non-Money cards ($0 numbered cards) are eligible non-Money discards
+  // (since Bear, Bull, and Tiger are never allowed in the Widow).
+  const eligibleNonMoneyInHandCount = declarerHand.filter(
+    (c) => c.kind === 'suited' && getCardMoneyValue(c) === 0,
   ).length;
   const requiredNonMoneyCount = Math.min(
     state.config.nestSize,
-    nonMoneyInHandCount,
+    eligibleNonMoneyInHandCount,
   );
   const buriedNonMoneyCount = buriedCards.filter(
-    (c) => getCardMoneyValue(c) === 0,
+    (c) => c.kind === 'suited' && getCardMoneyValue(c) === 0,
   ).length;
   if (buriedNonMoneyCount < requiredNonMoneyCount) {
     throw new GameError(
       'MONEY_CARD_IN_NEST_FORBIDDEN',
-      nonMoneyInHandCount >= state.config.nestSize
-        ? `Cannot place Money cards into the Widow while holding ${nonMoneyInHandCount} non-Money cards.`
-        : `Must return all ${nonMoneyInHandCount} non-Money card(s) to the Widow before placing Money cards.`,
+      eligibleNonMoneyInHandCount >= state.config.nestSize
+        ? `Cannot place Money cards into the Widow while holding ${eligibleNonMoneyInHandCount} non-Money numbered cards.`
+        : `Must return all ${eligibleNonMoneyInHandCount} non-Money numbered card(s) to the Widow before placing Money cards.`,
     );
   }
 
