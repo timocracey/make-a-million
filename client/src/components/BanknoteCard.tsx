@@ -35,7 +35,7 @@ const RED_SQUARE_CLASSES: Record<'sm' | 'md' | 'lg', string> = {
   lg: 'w-[70px] h-[70px] sm:w-[76px] sm:h-[76px]',
 };
 
-/** Crisp black-and-white vintage line-art moneybag with bold $ on the front */
+/** Crisp vintage line-art moneybag styled in the card suit's ink color via currentColor */
 function MoneybagSvg({ className }: { className?: string }) {
   return (
     <svg
@@ -49,13 +49,13 @@ function MoneybagSvg({ className }: { className?: string }) {
       <path
         d="M22 10C24 6.5 28 7 30 9.5C31.5 6.5 34.5 6.5 36 9.5C38 7 41.5 7 42.5 10.5L39 18H25L22 10Z"
         fill="#ffffff"
-        stroke="#161616"
+        stroke="currentColor"
         strokeWidth="2.1"
         strokeLinejoin="round"
       />
       <path
         d="M28 10L29.5 17.5M36 10L34.5 17.5M32 9.5V17.5"
-        stroke="#161616"
+        stroke="currentColor"
         strokeWidth="1.2"
         strokeLinecap="round"
       />
@@ -63,30 +63,30 @@ function MoneybagSvg({ className }: { className?: string }) {
       <path
         d="M25 19.5C17 24.5 11.5 33.5 12 43.5C12.4 51.5 19 56.5 32 56.5C45 56.5 51.6 51.5 52 43.5C52.5 33.5 47 24.5 39 19.5H25Z"
         fill="#ffffff"
-        stroke="#161616"
+        stroke="currentColor"
         strokeWidth="2.3"
         strokeLinejoin="round"
       />
       {/* Vintage etching shading lines */}
       <path
         d="M17.5 32C15.5 36.5 15.2 42 16.5 46.5M20 35C18.7 39 18.7 43.5 20 47M46.5 32C48.5 36.5 48.8 42 47.5 46.5M44 35C45.3 39 45.3 43.5 44 47"
-        stroke="#161616"
+        stroke="currentColor"
         strokeWidth="1.15"
         strokeLinecap="round"
         opacity="0.65"
       />
       <path
         d="M20 52C24 54 40 54 44 52"
-        stroke="#161616"
+        stroke="currentColor"
         strokeWidth="1.2"
         strokeLinecap="round"
         opacity="0.55"
       />
       {/* Cinched cord collar & bow */}
-      <rect x="23.5" y="17" width="17" height="3.6" rx="1.8" fill="#161616" />
+      <rect x="23.5" y="17" width="17" height="3.6" rx="1.8" fill="currentColor" />
       <path
         d="M39.5 19.5C43 18.5 46 21 44.5 24M39 20C41 22.5 42 25.5 40.5 27.5"
-        stroke="#161616"
+        stroke="currentColor"
         strokeWidth="1.7"
         strokeLinecap="round"
       />
@@ -94,7 +94,7 @@ function MoneybagSvg({ className }: { className?: string }) {
         x="32"
         y="46.5"
         textAnchor="middle"
-        fill="#161616"
+        fill="currentColor"
         fontFamily="Playfair Display, Georgia, serif"
         fontWeight="900"
         fontSize="24"
@@ -465,17 +465,18 @@ export function BanknoteCard({
       );
     }
 
-    // Money card -> crisp black-and-white vintage moneybag inside red square
+    // Money card -> vintage moneybag colored with the card suit's ink color
     if (card.moneyValue > 0) {
+      const meta = SUIT_META[card.suit];
       return (
         <MoneybagSvg
-          className={
+          className={`${meta.textClass} ${
             size === 'sm'
               ? 'w-[36px] h-[36px]'
               : size === 'lg'
                 ? 'w-[56px] h-[56px]'
                 : 'w-[46px] h-[46px] sm:w-[52px] sm:h-[52px]'
-          }
+          }`}
         />
       );
     }
