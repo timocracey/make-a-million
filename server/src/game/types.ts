@@ -170,6 +170,7 @@ export interface GameState {
   readonly currentTurn: Seat | null;
   readonly hands: Readonly<Record<Seat, readonly Card[]>>;
   readonly nest: readonly Card[];
+  readonly widowCardIds: readonly string[];
   readonly buriedCards: readonly Card[];
   readonly bidding: BiddingState;
   readonly contract: {

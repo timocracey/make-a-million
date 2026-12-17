@@ -116,6 +116,11 @@ export function GameTable({
     [game.legalCardIds],
   );
 
+  const widowSet = useMemo(
+    () => new Set(game.widowCardIds),
+    [game.widowCardIds],
+  );
+
   const selectedBuryCards = useMemo(
     () =>
       selectedBuryIds
@@ -802,7 +807,8 @@ export function GameTable({
                   playable={isLegalPlay || isNestCardAllowed}
                   dimmed={isDimmed}
                   selected={isSelectedForNest}
-                  selectedLabel="NEST"
+                  selectedLabel="BURY"
+                  fromWidow={isMyNestPhase && widowSet.has(card.id)}
                   onClick={handleClick}
                 />
               );

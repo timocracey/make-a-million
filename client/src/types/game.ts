@@ -156,6 +156,7 @@ export interface SanitizedGameState {
   readonly myHand: readonly Card[];
   readonly handCounts: Readonly<Record<Seat, number>>;
   readonly nestCount: number;
+  readonly widowCardIds: readonly string[];
   readonly buriedCount: number;
   readonly bidding: BiddingState;
   readonly validBidBounds: BidBounds | null;

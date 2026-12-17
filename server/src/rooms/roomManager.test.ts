@@ -188,12 +188,53 @@ describe('RoomManager — solo play, private rooms, seat switching, hidden hands
     }
 
     expect(northView.game!.nestCount).toBe(3);
+    expect(northView.game!.widowCardIds).toEqual([]);
+    expect(eastView.game!.widowCardIds).toEqual([]);
     expect(northView.game!.handCounts).toEqual({
       north: 13,
       east: 13,
       south: 13,
       west: 13,
     });
+
+    // East wins bid with a high bid so South/West bots pass -> North passes -> East enters nest_and_trump
+    const expectedWidowIds = rawState.nest.map((c) => c.id);
+    manager.handleBid({
+      roomCode: host.roomCode,
+      playerToken: east.playerToken,
+      amount: 550_000,
+    });
+    manager.handlePass({
+      roomCode: host.roomCode,
+      playerToken: host.playerToken,
+    });
+
+    const eastNestView = manager.getRoomViewForPlayer(
+      host.roomCode,
+      east.playerToken,
+    );
+    const northNestView = manager.getRoomViewForPlayer(
+      host.roomCode,
+      host.playerToken,
+    );
+    expect(eastNestView.game!.phase).toBe('nest_and_trump');
+    // Only the declarer (East) sees widowCardIds; North sees []
+    expect(eastNestView.game!.widowCardIds).toEqual(expectedWidowIds);
+    expect(northNestView.game!.widowCardIds).toEqual([]);
+
+    // Confirm Nest discards -> widowCardIds clears for everyone
+    const eastNonMoneyIds = eastNestView.game!.myHand
+      .filter((c) => c.moneyValue === 0)
+      .slice(0, 3)
+      .map((c) => c.id);
+    const afterConfirm = manager.handleNestAndTrump({
+      roomCode: host.roomCode,
+      playerToken: east.playerToken,
+      buryCardIds: eastNonMoneyIds,
+      trumpSuit: 'red',
+    });
+    expect(afterConfirm.game!.phase).toBe('playing');
+    expect(afterConfirm.game!.widowCardIds).toEqual([]);
   });
 
   it('preserves seat and restores private hand on localStorage token reconnection', () => {

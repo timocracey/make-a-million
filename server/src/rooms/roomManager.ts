@@ -82,6 +82,7 @@ export interface SanitizedGameState {
   readonly myHand: readonly Card[];
   readonly handCounts: Readonly<Record<Seat, number>>;
   readonly nestCount: number;
+  readonly widowCardIds: readonly string[];
   readonly buriedCount: number;
   readonly bidding: BiddingState;
   readonly validBidBounds: BidBounds | null;
@@ -160,6 +161,13 @@ export function sanitizeGameStateForSeat(
       ? getValidBidBounds(state)
       : null;
 
+  const widowCardIds =
+    viewerSeat &&
+    state.phase === 'nest_and_trump' &&
+    state.contract?.declarer === viewerSeat
+      ? state.widowCardIds
+      : [];
+
   return {
     phase: state.phase,
     handNumber: state.handNumber,
@@ -170,6 +178,7 @@ export function sanitizeGameStateForSeat(
     myHand,
     handCounts,
     nestCount: state.nest.length,
+    widowCardIds,
     buriedCount: state.buriedCards.length,
     bidding: state.bidding,
     validBidBounds,

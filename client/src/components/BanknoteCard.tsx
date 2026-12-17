@@ -12,6 +12,7 @@ interface BanknoteCardProps {
   dimmed?: boolean;
   selected?: boolean;
   selectedLabel?: string;
+  fromWidow?: boolean;
   winning?: boolean;
   animatePlay?: boolean;
   onClick?: () => void;
@@ -128,7 +129,8 @@ export function BanknoteCard({
   playable = false,
   dimmed = false,
   selected = false,
-  selectedLabel = 'NEST',
+  selectedLabel = 'BURY',
+  fromWidow = false,
   winning = false,
   animatePlay = false,
   onClick,
@@ -144,12 +146,15 @@ export function BanknoteCard({
     selected
       ? '-translate-y-4 ring-3 ring-amber-300 shadow-[0_14px_30px_rgba(251,191,36,0.45)] z-20'
       : '',
+    fromWidow && !selected && !winning
+      ? 'ring-2 ring-amber-400/90 shadow-[0_0_18px_rgba(251,191,36,0.45)] z-10'
+      : '',
     playable && !selected
       ? 'cursor-pointer hover:-translate-y-4 hover:scale-[1.04] hover:shadow-[0_16px_32px_rgba(0,0,0,0.55)] hover:ring-2 hover:ring-amber-300/90 hover:z-30'
       : '',
     dimmed
-      ? 'opacity-40 saturate-50 cursor-not-allowed brightness-75'
-      : !winning
+      ? 'opacity-45 saturate-50 cursor-not-allowed brightness-75'
+      : !winning && !fromWidow
         ? 'shadow-[0_6px_16px_rgba(0,0,0,0.45)]'
         : '',
     interactive && !playable ? 'cursor-pointer' : '',
@@ -244,6 +249,14 @@ export function BanknoteCard({
           </div>
         )}
 
+        {fromWidow && !winning && (
+          <div className="absolute bottom-1.5 inset-x-0 z-20 flex justify-center pointer-events-none">
+            <span className="rounded-full border border-amber-200/80 bg-amber-400 px-2 py-[1px] text-[8px] font-black tracking-widest text-emerald-950 shadow-md">
+              NEST
+            </span>
+          </div>
+        )}
+
         <div className="relative z-10 flex items-start justify-between leading-none gap-0.5">
           <span className="font-banknote text-[10px] sm:text-[11px] font-extrabold tracking-tight">
             {specialMeta.title}
@@ -305,6 +318,14 @@ export function BanknoteCard({
         <div className="absolute bottom-1.5 inset-x-0 z-20 flex justify-center">
           <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[8px] font-black tracking-widest text-emerald-950 shadow">
             WINNER
+          </span>
+        </div>
+      )}
+
+      {fromWidow && !winning && (
+        <div className="absolute bottom-1.5 inset-x-0 z-20 flex justify-center pointer-events-none">
+          <span className="rounded-full border border-amber-700/40 bg-amber-400 px-2 py-[1px] text-[8px] font-black tracking-widest text-emerald-950 shadow-md">
+            NEST
           </span>
         </div>
       )}

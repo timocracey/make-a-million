@@ -211,6 +211,7 @@ export function createGame(options: CreateGameOptions = {}): GameState {
     currentTurn: getNextSeat(dealer),
     hands,
     nest,
+    widowCardIds: [],
     buriedCards: [],
     bidding: createInitialBiddingState(),
     contract: null,
@@ -251,6 +252,7 @@ export function startNextHand(
     currentTurn: getNextSeat(nextDealer),
     hands,
     nest,
+    widowCardIds: [],
     buriedCards: [],
     bidding: createInitialBiddingState(),
     contract: null,
@@ -403,6 +405,7 @@ export function passBid(
       currentTurn: getNextSeat(nextDealer),
       hands,
       nest,
+      widowCardIds: [],
       buriedCards: [],
       bidding: createInitialBiddingState(),
       contract: null,
@@ -429,6 +432,7 @@ function awardContractAndGrantNest(
   const declarer = bidding.highestBidder!;
   const bidAmount = bidding.highestBid!;
 
+  const widowCardIds = state.nest.map((c) => c.id);
   const updatedHand = sortHand([...state.hands[declarer], ...state.nest]);
 
   return {
@@ -441,6 +445,7 @@ function awardContractAndGrantNest(
       [declarer]: updatedHand,
     },
     nest: [],
+    widowCardIds,
     contract: {
       declarer,
       declaringTeam: getTeam(declarer),
@@ -541,6 +546,7 @@ export function resolveNestAndTrump(
       ...state.hands,
       [seat]: remainingHand,
     },
+    widowCardIds: [],
     buriedCards,
     contract: {
       ...state.contract,

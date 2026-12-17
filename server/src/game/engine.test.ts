@@ -129,6 +129,8 @@ describe('55-Card Deck, Money Values, and Dealing', () => {
 describe('Bidding & 3-Card Nest Phase', () => {
   it('enforces $175k min bid, $5k divisibility, $10k minimum raise, and awards 3-card Nest (16 cards)', () => {
     let state = createGame({ dealer: 'north', rng: createSeededRng(1) });
+    const dealtNestIds = state.nest.map((c) => c.id);
+    expect(state.widowCardIds).toEqual([]);
     expect(state.currentTurn).toBe('east');
 
     // Reject below minimum ($175,000) and non-$5k multiples
@@ -157,6 +159,7 @@ describe('Bidding & 3-Card Nest Phase', () => {
     expect(state.currentTurn).toBe('south');
     expect(state.hands.south).toHaveLength(16);
     expect(state.nest).toHaveLength(0);
+    expect(state.widowCardIds).toEqual(dealtNestIds);
     expect(state.contract).toEqual({
       declarer: 'south',
       declaringTeam: 'NS',
@@ -178,6 +181,7 @@ describe('Bidding & 3-Card Nest Phase', () => {
     const playing = resolveNestAndTrump(state, 'south', nonMoneyIds, 'green');
     expect(playing.phase).toBe('playing');
     expect(playing.hands.south).toHaveLength(13);
+    expect(playing.widowCardIds).toEqual([]);
     expect(playing.buriedCards).toHaveLength(3);
     expect(playing.contract?.trumpSuit).toBe('green');
     expect(playing.currentTrick?.trickNumber).toBe(1);
