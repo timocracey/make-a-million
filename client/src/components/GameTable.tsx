@@ -445,7 +445,7 @@ export function GameTable({
             </button>
 
             {showLastTrickPopover && (
-              <div className="absolute right-0 mt-2 w-[310px] sm:w-[356px] rounded-2xl border-2 border-amber-400/50 bg-[#062015]/96 p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.8)] backdrop-blur-md">
+              <div className="absolute right-0 mt-2 w-[340px] sm:w-[384px] max-w-[calc(100vw-24px)] rounded-2xl border-2 border-amber-400/50 bg-[#062015]/96 p-3 sm:p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.8)] backdrop-blur-md">
                 <div className="flex items-start justify-between gap-2 mb-3 pb-2 border-b border-amber-400/20">
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-widest text-amber-300/80">
@@ -493,33 +493,35 @@ export function GameTable({
                   )}
                 </div>
 
-                <div className="grid grid-cols-4 gap-2">
-                  {lastCompletedTrick.plays.map((play) => {
-                    const won = play.seat === lastCompletedTrick.winner;
-                    return (
-                      <div
-                        key={play.card.id}
-                        className="flex flex-col items-center gap-1"
-                      >
-                        <BanknoteCard
-                          card={play.card}
-                          size="sm"
-                          winning={won}
-                        />
-                        <span
-                          className={`text-[10px] font-semibold truncate max-w-[74px] text-center ${
-                            won ? 'text-amber-300' : 'text-emerald-100/80'
-                          }`}
+                <div className="overflow-x-auto pb-0.5">
+                  <div className="grid grid-cols-4 gap-2 sm:gap-3 items-start justify-items-center min-w-[312px] px-0.5 pt-1">
+                    {lastCompletedTrick.plays.map((play) => {
+                      const won = play.seat === lastCompletedTrick.winner;
+                      return (
+                        <div
+                          key={play.card.id}
+                          className="flex flex-col items-center gap-1.5 shrink-0"
                         >
-                          {getDisplayName(play.seat)}
-                        </span>
-                        <span className="text-[9px] uppercase tracking-wider text-emerald-200/55">
-                          {formatSeatLabel(play.seat).slice(0, 1)}
-                          {play.seat === mySeat ? ' (You)' : ''}
-                        </span>
-                      </div>
-                    );
-                  })}
+                          <BanknoteCard
+                            card={play.card}
+                            size="sm"
+                            winning={won}
+                          />
+                          <span
+                            className={`text-[10px] font-semibold truncate max-w-[74px] text-center ${
+                              won ? 'text-amber-300' : 'text-emerald-100/80'
+                            }`}
+                          >
+                            {getDisplayName(play.seat)}
+                          </span>
+                          <span className="text-[9px] uppercase tracking-wider text-emerald-200/55">
+                            {formatSeatLabel(play.seat).slice(0, 1)}
+                            {play.seat === mySeat ? ' (You)' : ''}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}

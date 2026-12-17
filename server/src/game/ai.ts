@@ -1,4 +1,4 @@
-import { getCardMoneyValue } from './config.js';
+import { getCardMoneyValue, RANK_SPECS } from './config.js';
 import {
   determineTrickWinner,
   getEffectiveSuit,
@@ -128,11 +128,11 @@ export function estimateHandBidCap(state: GameState, seat: Seat): number {
 
   // 1. Baseline expected capture for declaring partnership (partner + 3-card Widow)
   //    plus half of own Money base (raw Money still requires trick control to keep).
-  let conservativeExpected = 150_000 + handMoney * 0.5;
+  let conservativeExpected = 146_000 + handMoney * 0.5;
 
-  // 2. Trump length & honor control in best suit
+  // 2. Trump length & honor control in best suit (with modest extra willingness for 4+ trumps)
   if (trumpCards.length >= 4) {
-    conservativeExpected += (trumpCards.length - 3) * 20_000;
+    conservativeExpected += 5_000 + (trumpCards.length - 3) * 20_000;
   } else {
     conservativeExpected -= (3 - trumpCards.length) * 15_000;
   }
@@ -148,12 +148,12 @@ export function estimateHandBidCap(state: GameState, seat: Seat): number {
 
   // 3. Special cards
   if (hasTiger) {
-    conservativeExpected += 42_000;
+    conservativeExpected += 45_000;
   }
   if (hasBull) {
     // Moderate, conditional Bull bonus: requires trump control to land a big trick,
     // and opponents can override Bull with a later-played Bear unless we hold Bear.
-    let bullBonus = effectiveTrumpCount >= 5 ? 16_000 : 8_000;
+    let bullBonus = effectiveTrumpCount >= 5 ? 18_000 : 10_000;
     if (hasTiger) bullBonus += 6_000;
     if (hasBear) bullBonus += 6_000;
     conservativeExpected += bullBonus;
@@ -164,23 +164,37 @@ export function estimateHandBidCap(state: GameState, seat: Seat): number {
     conservativeExpected -= 5_000;
   }
 
-  // 4. Side-suit bosses and short-suit voids/singletons
+  // 4. Side-suit bosses, short-suit voids/singletons, and Widow upside
+  let shortSideSuits = 0;
   for (const suit of SUITS) {
     if (suit === bestSuit) continue;
     const cards = bySuit[suit];
     const hasSuit40 = cards.some((c) => c.rank === '40k');
     if (cards.length === 0) {
+      shortSideSuits++;
       conservativeExpected += effectiveTrumpCount >= 4 ? 12_000 : 4_000;
     } else if (cards.length === 1) {
-      conservativeExpected += effectiveTrumpCount >= 4 ? 4_000 : 0;
+      shortSideSuits++;
+      conservativeExpected += effectiveTrumpCount >= 4 ? 5_000 : 0;
+    } else if (cards.length === 2) {
+      shortSideSuits++;
     }
     for (const card of cards) {
-      if (card.rank === '40k') conservativeExpected += 12_000;
+      if (card.rank === '40k') conservativeExpected += 13_000;
       else if (card.rank === '30k') {
         // Naked side $30k without its $40k boss is vulnerable to being captured
         conservativeExpected += hasSuit40 ? 7_000 : 2_000;
       }
     }
+  }
+
+  // Modest Widow upside when our hand can actually leverage the 3-card draw
+  // (e.g., voiding a short side suit or adding trumps/Money to an existing 4+ trump base)
+  if (
+    effectiveTrumpCount >= 4 &&
+    (shortSideSuits >= 1 || suitedTrumpTopHonors >= 2 || hasTiger)
+  ) {
+    conservativeExpected += 6_000;
   }
 
   // 5. Missing high-card / ceiling risk discount:
@@ -196,8 +210,9 @@ export function estimateHandBidCap(state: GameState, seat: Seat): number {
     conservativeExpected -= 8_000;
   }
 
-  // 6. Conservative safety margin (80% of conservative estimated value)
-  let safeCap = conservativeExpected * 0.8;
+  // 6. Balanced safety margin (86% of conservative estimated value — bolder than
+  //    overly tight clamps while still preserving clear risk protection)
+  let safeCap = conservativeExpected * 0.86;
 
   // 7. Control gates for high bids ($250,000+ and $275,000+)
   const hasHighBidTrumpControl =
@@ -209,15 +224,15 @@ export function estimateHandBidCap(state: GameState, seat: Seat): number {
     (count40k >= 2 || (count40k >= 1 && hasTiger && hasBull));
 
   if (count40k === 0 && !hasTiger) {
-    safeCap = Math.min(safeCap, 210_000);
-  } else if (count40k <= 1 && !hasTiger && !hasBull) {
     safeCap = Math.min(safeCap, 215_000);
+  } else if (count40k <= 1 && !hasTiger && !hasBull) {
+    safeCap = Math.min(safeCap, 225_000);
   } else if (count40k <= 1 && !(hasTiger && hasBull)) {
-    safeCap = Math.min(safeCap, 235_000);
+    safeCap = Math.min(safeCap, 245_000);
   }
 
   if (!(hasHighBidTrumpControl && hasKeySpecial && hasHighBidMoneyBase)) {
-    safeCap = Math.min(safeCap, 240_000);
+    safeCap = Math.min(safeCap, 245_000);
   }
 
   const hasVeryHighBidControl =
@@ -252,13 +267,17 @@ export function chooseAiBidAction(
 
   let cap = estimateHandBidCap(state, seat);
 
-  // If an opponent has already bid strongly ($200k+), that signals opponents hold
-  // missing high cards / Tiger — apply extra caution when we don't hold Tiger.
+  // If an opponent has already bid high ($215k+), that signals opponents hold
+  // missing high cards / Tiger — apply extra caution when we lack Tiger and 2+ $40k cards.
+  const hand = state.hands[seat];
+  const hasTiger = hand.some(isTiger);
+  const count40k = hand.filter((c) => isSuited(c) && c.rank === '40k').length;
   if (
     opponentLeading &&
     highestBid !== null &&
-    highestBid >= 200_000 &&
-    !state.hands[seat].some(isTiger)
+    highestBid >= 215_000 &&
+    !hasTiger &&
+    count40k <= 1
   ) {
     cap = Math.max(0, cap - 10_000);
   }
@@ -519,22 +538,150 @@ function isHighMoneyCard(card: Card): boolean {
   return getCardMoneyValue(card) >= 10_000;
 }
 
+/**
+ * Returns true if at least one card of `suit` strictly higher than `rankOrder`
+ * has NOT yet been played and is NOT in `seat`'s own hand (public info + own hand only).
+ */
+function hasHigherUnplayedCardInSuit(
+  state: GameState,
+  seat: Seat,
+  suit: Suit,
+  rankOrder: number,
+): boolean {
+  const knownIds = new Set<string>();
+  for (const trick of state.completedTricks) {
+    for (const p of trick.plays) knownIds.add(p.card.id);
+  }
+  if (state.currentTrick) {
+    for (const p of state.currentTrick.plays) knownIds.add(p.card.id);
+  }
+  for (const card of state.hands[seat]) {
+    knownIds.add(card.id);
+  }
+
+  for (const spec of RANK_SPECS) {
+    if (spec.rankOrder > rankOrder) {
+      if (!knownIds.has(`${suit}-${spec.id}`)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Returns true when `partner` currently holds the winning card on `trick` and
+ * no opponent acting later in the trick can beat it (using only public history + own hand).
+ */
+function isPartnerWinLockedUp(
+  state: GameState,
+  seat: Seat,
+  winningCard: Card,
+  ledSuit: Suit,
+  trumpSuit: TrumpSuit,
+  voids: Record<Seat, Set<Suit>>,
+  tigerSafe: boolean,
+): boolean {
+  const trick = state.currentTrick!;
+  if (trick.plays.length === 3) return true; // 4th seat: nobody acts after us
+  if (isTiger(winningCard)) return true;
+
+  const laterOpps = getLaterOpponentsInTrick(trick, seat);
+  if (laterOpps.length === 0) return true; // only partner (or nobody) acts after us
+
+  if (!isSuited(winningCard)) return false;
+
+  const laterOppMayHaveTrump =
+    countUnplayedTrumpsOutsideHand(state, seat) > 0 &&
+    laterOpps.some((opp) => !voids[opp].has(trumpSuit));
+
+  if (winningCard.suit === trumpSuit) {
+    if (!laterOppMayHaveTrump) return true;
+    return (
+      tigerSafe &&
+      !hasHigherUnplayedCardInSuit(state, seat, trumpSuit, winningCard.rankOrder)
+    );
+  }
+
+  // Partner won with a non-trump card in ledSuit: locked up only if no later opponent
+  // can trump AND no higher card in ledSuit remains unplayed outside our hand.
+  if (laterOppMayHaveTrump) return false;
+  return !hasHigherUnplayedCardInSuit(
+    state,
+    seat,
+    ledSuit,
+    winningCard.rankOrder,
+  );
+}
+
 function sloughSafestCard(
   legalCards: readonly Card[],
   nonBullBear: readonly Card[],
+  hand: readonly Card[],
   trumpSuit: TrumpSuit,
+  partnerIsWinning: boolean,
 ): Card {
   const sloughPool = nonBullBear.filter((c) => !isTiger(c));
-  const fallbackPool =
-    sloughPool.length > 0
-      ? sloughPool
-      : nonBullBear.length > 0
-        ? nonBullBear
-        : legalCards;
+  if (sloughPool.length === 0) {
+    if (nonBullBear.length > 0) {
+      return nonBullBear[0];
+    }
+    // Only Bull and/or Bear are legal: never Bear partner's trick or Bull opponent's trick
+    const bull = legalCards.find(isBull);
+    const bear = legalCards.find(isBear);
+    if (partnerIsWinning && bull) return bull;
+    if (!partnerIsWinning && bear) return bear;
+    return legalCards[0];
+  }
 
-  return [...fallbackPool].sort((a, b) => {
+  // Count how many cards we hold per suit and whether that suit has a high Money card ($30k/$40k)
+  // so we prefer dumping unattached low $0 cards rather than unguarding a $30k/$40k holding.
+  const suitCounts: Record<Suit, number> = {
+    red: 0,
+    yellow: 0,
+    black: 0,
+    green: 0,
+  };
+  const suitHasBigMoney: Record<Suit, boolean> = {
+    red: false,
+    yellow: false,
+    black: false,
+    green: false,
+  };
+  for (const c of hand) {
+    if (isSuited(c)) {
+      suitCounts[c.suit]++;
+      if (c.moneyValue >= 30_000) suitHasBigMoney[c.suit] = true;
+    }
+  }
+
+  return [...sloughPool].sort((a, b) => {
     const moneyDiff = getCardMoneyValue(a) - getCardMoneyValue(b);
     if (moneyDiff !== 0) return moneyDiff;
+
+    const aTrump = isSuited(a) && a.suit === trumpSuit ? 1 : 0;
+    const bTrump = isSuited(b) && b.suit === trumpSuit ? 1 : 0;
+    if (aTrump !== bTrump) return aTrump - bTrump;
+
+    // Preserve a lone low guard protecting a $30k/$40k in a 2-card side suit when possible
+    const aGuardPenalty =
+      isSuited(a) &&
+      a.suit !== trumpSuit &&
+      a.moneyValue === 0 &&
+      suitHasBigMoney[a.suit] &&
+      suitCounts[a.suit] === 2
+        ? 1
+        : 0;
+    const bGuardPenalty =
+      isSuited(b) &&
+      b.suit !== trumpSuit &&
+      b.moneyValue === 0 &&
+      suitHasBigMoney[b.suit] &&
+      suitCounts[b.suit] === 2
+        ? 1
+        : 0;
+    if (aGuardPenalty !== bGuardPenalty) return aGuardPenalty - bGuardPenalty;
+
     return cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit);
   })[0];
 }
@@ -673,77 +820,146 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
   const bullStillOut =
     !isSpecialAlreadyPlayed(state, isBull) && !state.hands[seat].some(isBull);
 
-  const partnerWonWithTiger = partnerIsWinning && isTiger(currentWinningPlay.card);
-  const partnerWonWithBossTrump =
-    partnerIsWinning &&
-    isSuited(currentWinningPlay.card) &&
-    currentWinningPlay.card.suit === trumpSuit &&
-    currentWinningPlay.card.rank === '40k' &&
-    tigerSafe;
-  const partnerWonWithTrump =
-    partnerIsWinning &&
-    (partnerWonWithTiger ||
-      (isSuited(currentWinningPlay.card) &&
-        currentWinningPlay.card.suit === trumpSuit));
-
-  // Partner is ONLY safe if:
-  // - We are in 4th seat (no one acts after us), OR
-  // - Partner played Tiger, OR
-  // - Partner played $40k trump with Tiger accounted for, OR
-  // - Partner won with a trump card and opponents are all out of trump!
-  // Note: If partner won with a non-trump card and a later opponent is known void in ledSuit
-  // and can trump it, partner is definitely NOT safe!
   const partnerLikelySafe =
     partnerIsWinning &&
-    (isFourthSeat ||
-      partnerWonWithTiger ||
-      partnerWonWithBossTrump ||
-      (partnerWonWithTrump && !oppMayTrump));
+    isPartnerWinLockedUp(
+      state,
+      seat,
+      currentWinningPlay.card,
+      ledSuit,
+      trumpSuit,
+      voids,
+      tigerSafe,
+    );
 
-  // Case 1: Partner is safely winning this trick!
+  // Case 1: Partner has this trick locked up!
   if (partnerLikelySafe) {
+    const safeFeeds = legalCards.filter(
+      (c) => !isTiger(c) && !isBull(c) && !isBear(c),
+    );
+    const nonTrumpFeeds = safeFeeds.filter(
+      (c) => isSuited(c) && c.suit !== trumpSuit,
+    );
+    const bestNonTrumpFeedMoney = nonTrumpFeeds.reduce(
+      (max, c) => Math.max(max, getCardMoneyValue(c)),
+      0,
+    );
+
     // Bull & Bear Order-Matters Rule:
     // - If Bear is ALREADY active on this trick, playing Bull AFTER Bear overrides Bear
-    //   and flips $0 -> 2x Money!
-    // - If Bear is NOT on the table yet, avoid playing Bull early (2nd/3rd seat) when a later
-    //   player might still hold Bear to override it; play Bull freely in 4th seat or once Bear is gone!
+    //   and flips $0 -> 2x Money (since there is only one Bear, no later opponent can re-Bear it)!
+    // - If Bear is NOT on the table yet, avoid dropping Bull early when a later opponent
+    //   might still hold Bear to cancel it; play Bull in 4th seat or once Bear is accounted for,
+    //   and prefer feeding a bigger non-trump Money card if that banks more than doubling early.
     if (
       bullInLegal &&
       ((bearCurrentlyActive && tableMoney >= 15_000) ||
         (!bearCurrentlyActive &&
           (isFourthSeat || !bearStillOut) &&
           (tableMoney >= 25_000 ||
-            (tableMoney >= 15_000 && trick.trickNumber >= 8))))
+            (tableMoney >= 15_000 && trick.trickNumber >= 8)) &&
+          (tableMoney >= bestNonTrumpFeedMoney || trick.trickNumber >= 10)))
     ) {
       return bullInLegal;
     }
 
-    // Feed Money cards to partner (never play Bear onto partner's Money trick!)
-    const safeFeeds = legalCards.filter(
-      (c) => !isTiger(c) && !isBull(c) && !isBear(c),
-    );
     if (safeFeeds.length > 0) {
       if (bearCurrentlyActive) {
-        // Bear is currently wiping this trick to $0 -> don't feed Money cards here!
-        return [...safeFeeds].sort((a, b) => {
-          const moneyDiff = getCardMoneyValue(a) - getCardMoneyValue(b);
+        // Bear is currently wiping this trick to $0 -> slough safely, never feed Money!
+        return sloughSafestCard(
+          legalCards,
+          nonBullBear,
+          state.hands[seat],
+          trumpSuit,
+          true,
+        );
+      }
+
+      // Never over-trump or waste a trump card onto partner's already-locked trick
+      // when we have any non-trump legal card to feed or slough!
+      if (nonTrumpFeeds.length > 0) {
+        return [...nonTrumpFeeds].sort((a, b) => {
+          const moneyDiff = getCardMoneyValue(b) - getCardMoneyValue(a);
           if (moneyDiff !== 0) return moneyDiff;
           return cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit);
         })[0];
       }
-      return [...safeFeeds].sort((a, b) => {
+
+      // Forced to follow trump on partner's locked-up trick:
+      // Preserve boss trumps ($40k trump, or top remaining trump) when cheaper trumps exist!
+      const nonBossTrumps = safeFeeds.filter((c) => {
+        if (!isSuited(c) || c.suit !== trumpSuit) return true;
+        if (c.rank === '40k') return false;
+        if (
+          c.rank === '30k' &&
+          !hasHigherUnplayedCardInSuit(state, seat, trumpSuit, c.rankOrder)
+        ) {
+          return false;
+        }
+        return true;
+      });
+      const trumpFeedPool =
+        nonBossTrumps.length > 0 && trick.trickNumber < 11
+          ? nonBossTrumps
+          : safeFeeds;
+
+      return [...trumpFeedPool].sort((a, b) => {
         const moneyDiff = getCardMoneyValue(b) - getCardMoneyValue(a);
         if (moneyDiff !== 0) return moneyDiff;
         return cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit);
       })[0];
     }
+
+    // Only Tiger / Bull / Bear remain legal -> avoid Bear on partner's Money trick
+    return sloughSafestCard(
+      legalCards,
+      nonBullBear,
+      state.hands[seat],
+      trumpSuit,
+      true,
+    );
   }
 
   // Case 1b: Partner is currently winning, NOT guaranteed safe, and a later opponent
   // is known void in the led non-trump suit and can trump it!
   // Never feed high Money cards ($10k-$40k) or Bull into a known opponent ruff!
   if (partnerIsWinning && !partnerLikelySafe && laterOppCanTrumpLed) {
-    return sloughSafestCard(legalCards, nonBullBear, trumpSuit);
+    return sloughSafestCard(
+      legalCards,
+      nonBullBear,
+      state.hands[seat],
+      trumpSuit,
+      true,
+    );
+  }
+
+  // Case 1c: Partner is currently winning in 3rd seat with a weak card that 4th seat
+  // opponent can easily beat — protect a Money pot cheaply in ledSuit without wasting Tiger/trump.
+  if (
+    partnerIsWinning &&
+    !partnerLikelySafe &&
+    !laterOppCanTrumpLed &&
+    !bearCurrentlyActive &&
+    isSuited(currentWinningPlay.card) &&
+    currentWinningPlay.card.suit === ledSuit &&
+    currentWinningPlay.card.suit !== trumpSuit &&
+    currentWinningPlay.card.rankOrder <= 9 &&
+    tableMoney >= 15_000
+  ) {
+    const safeLedSuitProtectors = nonBullBear
+      .filter(
+        (c): c is SuitedCard =>
+          isSuited(c) &&
+          c.suit === ledSuit &&
+          c.rankOrder > (currentWinningPlay.card as SuitedCard).rankOrder &&
+          (!isHighMoneyCard(c) ||
+            (!oppMayTrump &&
+              !hasHigherUnplayedCardInSuit(state, seat, ledSuit, c.rankOrder))),
+      )
+      .sort((a, b) => a.rankOrder - b.rankOrder);
+    if (safeLedSuitProtectors.length > 0) {
+      return safeLedSuitProtectors[0];
+    }
   }
 
   // Case 2: Opponents are currently winning
@@ -754,73 +970,95 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
   );
 
   if (!partnerIsWinning) {
-    // Bull & Bear Order-Matters Rule:
-    // - Playing Bear AFTER an active Bull overrides Bull and wipes 2x -> $0!
-    // - Otherwise prefer playing Bear in 4th seat or when Bull is already played,
-    //   so a later opponent can't override Bear with Bull!
-    const cheapNonTigerWin = winningCards.find(
+    const safeWinningCards = laterOppCanTrumpLed
+      ? winningCards.filter(
+          (c) =>
+            getEffectiveSuit(c, trumpSuit) === trumpSuit || !isHighMoneyCard(c),
+        )
+      : winningCards;
+
+    // Don't burn a trump ruff on a $0 trick when we have a safe non-Money off-suit discard
+    const hasZeroNonTrumpSlough = nonBullBear.some(
       (c) =>
-        !isTiger(c) &&
-        !(
-          laterOppCanTrumpLed &&
-          isSuited(c) &&
-          c.suit !== trumpSuit &&
-          isHighMoneyCard(c)
-        ),
+        isSuited(c) &&
+        c.suit !== trumpSuit &&
+        getCardMoneyValue(c) === 0,
     );
+    const practicalWinningCards =
+      tableMoney === 0 && !bullCurrentlyActive && hasZeroNonTrumpSlough
+        ? safeWinningCards.filter(
+            (c) =>
+              !(
+                ledSuit !== trumpSuit &&
+                getEffectiveSuit(c, trumpSuit) === trumpSuit
+              ),
+          )
+        : safeWinningCards;
+
+    const cheapNonTigerWin = practicalWinningCards.find((c) => !isTiger(c));
+    const canWinBullPotWithTiger =
+      bullCurrentlyActive &&
+      tableMoney >= 15_000 &&
+      practicalWinningCards.some(isTiger);
+
+    // Bull & Bear Order-Matters Rule (Smarter Bear Usage):
+    // - Never waste Bear when we can safely win a Money/Bull pot ourselves!
+    // - Never dump Bear on low/empty tricks ($0 or small early pots).
+    // - Use Bear to override an opponent's active Bull (2x -> $0) or neutralize a big
+    //   Money trick we cannot win (preferring 4th seat or once Bull is accounted for).
     if (
       bearInLegal &&
       !bearCurrentlyActive &&
+      !cheapNonTigerWin &&
+      !canWinBullPotWithTiger &&
       ((bullCurrentlyActive && tableMoney >= 10_000) ||
         ((isFourthSeat || !bullStillOut) &&
-          ((!cheapNonTigerWin && tableMoney >= 25_000) ||
-            (winningCards.length === 0 && tableMoney >= 15_000))) ||
-        (winningCards.length === 0 && tableMoney >= 40_000))
+          ((practicalWinningCards.length === 0 &&
+            (tableMoney >= 25_000 ||
+              (tableMoney >= 15_000 && trick.trickNumber >= 9))) ||
+            tableMoney >= 30_000)) ||
+        (practicalWinningCards.length === 0 && tableMoney >= 40_000))
     ) {
       return bearInLegal;
     }
 
-    // Try to win the trick if valuable or cheap — BUT avoid feeding high Money cards ($10k-$40k)
-    // in a non-trump suit when a later opponent is known to be void and can trump them!
-    if (winningCards.length > 0 && !bearCurrentlyActive) {
-      const safeWinningCards = laterOppCanTrumpLed
-        ? winningCards.filter(
-            (c) =>
-              getEffectiveSuit(c, trumpSuit) === trumpSuit || !isHighMoneyCard(c),
-          )
-        : winningCards;
+    // Don't let an opponent walk away with a Money trick if a cheap trump or safe card can take it!
+    if (practicalWinningCards.length > 0 && !bearCurrentlyActive) {
+      const sortedWinners = [...practicalWinningCards].sort(
+        (a, b) => cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit),
+      );
+      const cheapestWin = sortedWinners[0];
 
-      if (safeWinningCards.length > 0) {
-        const sortedWinners = [...safeWinningCards].sort(
-          (a, b) => cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit),
-        );
-        const cheapestWin = sortedWinners[0];
+      const worthSpendingTiger =
+        tableMoney >= 20_000 ||
+        (bullCurrentlyActive && tableMoney >= 10_000) ||
+        (trick.trickNumber >= 10 && tableMoney >= 10_000);
 
-        const worthSpendingTiger =
-          tableMoney >= 25_000 ||
-          (bullCurrentlyActive && tableMoney >= 10_000) ||
-          trick.trickNumber >= 10;
-
-        if (!isTiger(cheapestWin) || worthSpendingTiger) {
-          // In 4th seat, among non-Tiger winners, prefer one carrying high Money (e.g. $40k/$30k)
-          if (isFourthSeat) {
-            const nonTigerWinners = sortedWinners.filter((c) => !isTiger(c));
-            if (nonTigerWinners.length > 0) {
-              return [...nonTigerWinners].sort((a, b) => {
-                const moneyDiff = getCardMoneyValue(b) - getCardMoneyValue(a);
-                if (moneyDiff !== 0) return moneyDiff;
-                return cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit);
-              })[0];
-            }
+      if (!isTiger(cheapestWin) || worthSpendingTiger) {
+        // In 4th seat, among non-Tiger winners, prefer one carrying high Money (e.g. $40k/$30k)
+        if (isFourthSeat) {
+          const nonTigerWinners = sortedWinners.filter((c) => !isTiger(c));
+          if (nonTigerWinners.length > 0) {
+            return [...nonTigerWinners].sort((a, b) => {
+              const moneyDiff = getCardMoneyValue(b) - getCardMoneyValue(a);
+              if (moneyDiff !== 0) return moneyDiff;
+              return cardPowerRank(a, trumpSuit) - cardPowerRank(b, trumpSuit);
+            })[0];
           }
-          return cheapestWin;
         }
+        return cheapestWin;
       }
     }
   }
 
   // Case 3: Duck / slough — discard lowest-money, safest card
-  return sloughSafestCard(legalCards, nonBullBear, trumpSuit);
+  return sloughSafestCard(
+    legalCards,
+    nonBullBear,
+    state.hands[seat],
+    trumpSuit,
+    partnerIsWinning,
+  );
 }
 
 /**

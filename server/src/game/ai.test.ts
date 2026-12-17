@@ -515,7 +515,9 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
       hands: { ...base.hands, east: imperfectStrongHand },
     };
     const cap1 = estimateHandBidCap(state1, 'east');
-    expect(cap1).toBeLessThanOrEqual(215_000);
+    // Competes solidly on a 5-trump hand, yet still caps well below $275k (<= $225k without Tiger/Bull)
+    expect(cap1).toBeGreaterThanOrEqual(195_000);
+    expect(cap1).toBeLessThanOrEqual(225_000);
 
     // Must pass when the table bid is already $225,000 (never pushing toward $275k)
     const contestedState: GameState = {
@@ -533,6 +535,7 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
       hands: { ...base.hands, east: oneFortyWithTigerHand },
     };
     const cap2 = estimateHandBidCap(state2, 'east');
+    expect(cap2).toBeGreaterThanOrEqual(215_000);
     expect(cap2).toBeLessThan(250_000);
 
     const state3: GameState = {
@@ -541,6 +544,45 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
     };
     const cap3 = estimateHandBidCap(state3, 'east');
     expect(cap3).toBeLessThan(250_000);
+  });
+
+  it('contests solid 4+ trump hands instead of passing timidly at opening bids', () => {
+    const base = createGame({ dealer: 'north', rng: createSeededRng(52) });
+
+    // Solid 4-trump hand with $40k + $30k + $15k + short side suit (Widow upside) and 2 $40k cards
+    const solidContenderHand: Card[] = [
+      makeSuited('red', '40k'),
+      makeSuited('red', '30k'),
+      makeSuited('red', '11'),
+      makeSuited('red', '7'),
+      makeSuited('yellow', '40k'),
+      makeSuited('yellow', '15k'),
+      makeSuited('yellow', '8'),
+      makeSuited('green', '9'),
+      makeSuited('green', '4'),
+      makeSuited('green', '3'),
+      makeSuited('green', '2'),
+      makeSuited('black', '10k'),
+      makeSuited('black', '1'),
+    ];
+
+    const state: GameState = {
+      ...base,
+      phase: 'bidding',
+      currentTurn: 'east',
+      hands: { ...base.hands, east: solidContenderHand },
+    };
+    const cap = estimateHandBidCap(state, 'east');
+    expect(cap).toBeGreaterThanOrEqual(200_000);
+    expect(cap).toBeLessThan(250_000);
+
+    // Actively opens at $175,000 and contests a $185,000 table bid
+    expect(chooseAiBidAction(state, 'east')).toEqual({ type: 'bid', amount: 175_000 });
+    const contested: GameState = {
+      ...state,
+      bidding: { ...state.bidding, highestBid: 185_000, highestBidder: 'south' },
+    };
+    expect(chooseAiBidAction(contested, 'east')).toEqual({ type: 'bid', amount: 195_000 });
   });
 
   it('does not treat Bear as a bid-boosting card and requires true control to bid $250,000+', () => {
@@ -617,5 +659,125 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
       'east',
     );
     expect(capPowerhouse).toBeGreaterThanOrEqual(250_000);
+  });
+
+  it('does not waste a high trump onto a trick partner already locked up with Tiger', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(53) });
+
+    // North (partner) played Tiger on East's Yellow $30k lead.
+    // South (4th seat, void in Yellow) holds Red $40k (trump) and Black $15k (off-suit).
+    // South must feed Black $15k and preserve Red $40k trump for a future trick!
+    const state: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'north',
+        declaringTeam: 'NS',
+        bidAmount: 225_000,
+        trumpSuit: 'red',
+      },
+      hands: {
+        north: [makeSuited('red', '11')],
+        east: [makeSuited('green', '4')],
+        south: [
+          makeSuited('red', '40k'),
+          makeSuited('black', '15k'),
+          makeSuited('green', '2'),
+        ],
+        west: [makeSuited('black', '7')],
+      },
+      currentTrick: {
+        trickNumber: 3,
+        leader: 'east',
+        plays: [
+          { seat: 'east', card: makeSuited('yellow', '30k') },
+          { seat: 'north', card: TIGER },
+          { seat: 'west', card: makeSuited('yellow', '2') },
+        ],
+      },
+    };
+
+    const chosen = chooseAiCard(state, 'south');
+    expect(chosen.id).toBe('black-15k');
+  });
+
+  it('trumps to win an opponent Bull + Money trick instead of wasting Bear to cancel it to $0', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(54) });
+
+    // East led Yellow $40k, North played Yellow 2, West dumped Bull (2x = $80k!).
+    // South (4th seat, void in Yellow) holds Red 7 (cheap trump) AND Bear.
+    // South should trump with Red 7 to capture +$80,000 rather than Bear-canceling it to $0!
+    const state: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'east',
+        declaringTeam: 'EW',
+        bidAmount: 225_000,
+        trumpSuit: 'red',
+      },
+      hands: {
+        north: [makeSuited('green', '4')],
+        east: [makeSuited('black', '9')],
+        south: [makeSuited('red', '7'), BEAR, makeSuited('black', '2')],
+        west: [makeSuited('green', '3')],
+      },
+      currentTrick: {
+        trickNumber: 4,
+        leader: 'east',
+        plays: [
+          { seat: 'east', card: makeSuited('yellow', '40k') },
+          { seat: 'north', card: makeSuited('yellow', '2') },
+          { seat: 'west', card: BULL },
+        ],
+      },
+    };
+
+    const chosen = chooseAiCard(state, 'south');
+    expect(chosen.id).toBe('red-7');
+  });
+
+  it('saves Bear on an empty $0 trick and sloughs an unattached low non-Money card without unguarding $30k', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(55) });
+
+    // Opponent (East) is winning a $0 Yellow trick in 4th seat.
+    // South (void in Yellow) holds Bear, Green $30k + Green 2 (guarded $30k), and Black 3 (unattached).
+    // South must NOT waste Bear on a $0 trick and should slough Black 3 rather than unguarding Green $30k!
+    const state: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'east',
+        declaringTeam: 'EW',
+        bidAmount: 200_000,
+        trumpSuit: 'red',
+      },
+      hands: {
+        north: [makeSuited('green', '4')],
+        east: [makeSuited('black', '9')],
+        south: [
+          BEAR,
+          makeSuited('green', '30k'),
+          makeSuited('green', '2'),
+          makeSuited('black', '3'),
+        ],
+        west: [makeSuited('green', '7')],
+      },
+      currentTrick: {
+        trickNumber: 2,
+        leader: 'east',
+        plays: [
+          { seat: 'east', card: makeSuited('yellow', '11') },
+          { seat: 'north', card: makeSuited('yellow', '7') },
+          { seat: 'west', card: makeSuited('yellow', '4') },
+        ],
+      },
+    };
+
+    const chosen = chooseAiCard(state, 'south');
+    expect(chosen.id).toBe('black-3');
   });
 });

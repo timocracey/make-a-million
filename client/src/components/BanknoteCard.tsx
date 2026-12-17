@@ -24,36 +24,27 @@ interface BanknoteCardProps {
 }
 
 const CARD_SIZE_CLASSES: Record<'sm' | 'md' | 'lg', string> = {
-  sm: 'w-[68px] h-[98px] rounded-[7px]',
-  md: 'w-[84px] h-[124px] sm:w-[92px] sm:h-[136px] rounded-[9px]',
-  lg: 'w-[100px] h-[146px] sm:w-[110px] sm:h-[160px] rounded-[11px]',
+  sm: 'w-[72px] h-[106px] aspect-[23/34] shrink-0 rounded-[7px]',
+  md: 'w-[84px] h-[124px] sm:w-[92px] sm:h-[136px] aspect-[23/34] shrink-0 rounded-[9px]',
+  lg: 'w-[100px] h-[148px] sm:w-[110px] sm:h-[162px] aspect-[23/34] shrink-0 rounded-[11px]',
 };
 
 const RED_SQUARE_CLASSES: Record<'sm' | 'md' | 'lg', string> = {
-  sm: 'w-[46px] h-[46px]',
-  md: 'w-[58px] h-[58px] sm:w-[64px] sm:h-[64px]',
-  lg: 'w-[70px] h-[70px] sm:w-[76px] sm:h-[76px]',
+  sm: 'w-[48px] h-[48px] aspect-square shrink-0',
+  md: 'w-[58px] h-[58px] sm:w-[64px] sm:h-[64px] aspect-square shrink-0',
+  lg: 'w-[70px] h-[70px] sm:w-[76px] sm:h-[76px] aspect-square shrink-0',
 };
 
 /** Actual physical Packard Family moneybag tinted to the card's suit ink via CSS mask-image */
 function SuitMoneybag({
   inkHex,
-  size,
 }: {
   inkHex: string;
-  size: 'sm' | 'md' | 'lg';
 }) {
-  const dims =
-    size === 'sm'
-      ? 'w-[36px] h-[40px]'
-      : size === 'lg'
-        ? 'w-[56px] h-[64px]'
-        : 'w-[46px] h-[52px] sm:w-[50px] sm:h-[56px]';
-
   return (
     <div
       aria-hidden="true"
-      className={dims}
+      className="w-[84%] h-[84%] max-w-full max-h-full shrink-0"
       style={{
         backgroundColor: inkHex,
         WebkitMaskImage: "url('/cards/moneybag.png')",
@@ -273,7 +264,9 @@ export function BanknoteCard({
     CARD_SIZE_CLASSES[size],
     animatePlay ? 'animate-card-play' : '',
     winning
-      ? 'ring-4 ring-amber-300 shadow-[0_0_28px_rgba(251,191,36,0.85)] scale-[1.06] z-20'
+      ? size === 'sm'
+        ? 'ring-[3px] ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.78)] z-20'
+        : 'ring-4 ring-amber-300 shadow-[0_0_28px_rgba(251,191,36,0.85)] scale-[1.06] z-20'
       : '',
     selected
       ? '-translate-y-4 ring-3 ring-amber-300 shadow-[0_14px_30px_rgba(251,191,36,0.45)] z-20'
@@ -345,12 +338,14 @@ export function BanknoteCard({
             >
               High Trump
             </span>
-            <img
-              src={tigerArt}
-              alt="Roaring Tiger"
-              draggable={false}
-              className="w-[92%] flex-1 min-h-0 object-contain"
-            />
+            <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+              <img
+                src={tigerArt}
+                alt="Roaring Tiger"
+                draggable={false}
+                className="max-w-[92%] max-h-full w-auto h-auto object-contain"
+              />
+            </div>
           </div>
         );
       }
@@ -369,12 +364,14 @@ export function BanknoteCard({
             >
               DOUBLES
             </span>
-            <img
-              src={bullArt}
-              alt="Charging Bull"
-              draggable={false}
-              className="w-[96%] flex-1 min-h-0 object-contain my-[1px]"
-            />
+            <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden my-[1px]">
+              <img
+                src={bullArt}
+                alt="Charging Bull"
+                draggable={false}
+                className="max-w-[96%] max-h-full w-auto h-auto object-contain"
+              />
+            </div>
             <span
               className={`font-banknote font-bold uppercase tracking-[0.03em] text-[#161616] leading-[0.95] text-center shrink-0 ${
                 size === 'sm'
@@ -406,12 +403,14 @@ export function BanknoteCard({
           >
             CANCELS
           </span>
-          <img
-            src={bearArt}
-            alt="Standing Bear"
-            draggable={false}
-            className="w-[84%] flex-1 min-h-0 object-contain my-[1px]"
-          />
+          <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden my-[1px]">
+            <img
+              src={bearArt}
+              alt="Standing Bear"
+              draggable={false}
+              className="max-w-[84%] max-h-full w-auto h-auto object-contain"
+            />
+          </div>
           <span
             className={`font-banknote font-bold uppercase tracking-[0.03em] text-[#161616] leading-[0.95] text-center shrink-0 ${
               size === 'sm'
@@ -432,7 +431,7 @@ export function BanknoteCard({
     // Money card -> actual Packard Family moneybag asset tinted to card suit ink
     if (card.moneyValue > 0) {
       const meta = SUIT_META[card.suit];
-      return <SuitMoneybag inkHex={meta.inkHex} size={size} />;
+      return <SuitMoneybag inkHex={meta.inkHex} />;
     }
 
     // Regular number card -> dead-center inline SVG numeral inside red square
@@ -474,7 +473,7 @@ export function BanknoteCard({
       disabled={!interactive}
       onClick={interactive ? onClick : undefined}
       aria-label={ariaLabel}
-      className={`relative select-none overflow-hidden border border-[#d6ccb8] packard-card-face transition-all duration-150 ${stateClasses}`}
+      className={`relative box-border select-none overflow-hidden border border-[#d6ccb8] packard-card-face transition-all duration-150 ${stateClasses}`}
     >
       {/* Top-Left Corner Index */}
       <div className="pointer-events-none absolute top-[4px] left-[5px] z-10">
