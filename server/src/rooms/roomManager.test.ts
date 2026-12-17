@@ -222,11 +222,23 @@ describe('RoomManager — solo play, private rooms, seat switching, hidden hands
     expect(eastNestView.game!.widowCardIds).toEqual(expectedWidowIds);
     expect(northNestView.game!.widowCardIds).toEqual([]);
 
-    // Confirm Nest discards -> widowCardIds clears for everyone
+    // Reject missing or NO_TRUMP declaration in RoomManager before confirming
     const eastNonMoneyIds = eastNestView.game!.myHand
       .filter((c) => c.moneyValue === 0)
       .slice(0, 3)
       .map((c) => c.id);
+    for (const badTrump of [null, undefined, 'no_trump', 'NO_TRUMP']) {
+      expect(() =>
+        manager.handleNestAndTrump({
+          roomCode: host.roomCode,
+          playerToken: east.playerToken,
+          buryCardIds: eastNonMoneyIds,
+          trumpSuit: badTrump,
+        }),
+      ).toThrow(RoomError);
+    }
+
+    // Confirm Nest discards with a valid color suit -> widowCardIds clears for everyone
     const afterConfirm = manager.handleNestAndTrump({
       roomCode: host.roomCode,
       playerToken: east.playerToken,

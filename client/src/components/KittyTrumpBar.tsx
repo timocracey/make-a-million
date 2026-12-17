@@ -1,4 +1,4 @@
-import { Ban, CheckCircle2, Sparkles } from 'lucide-react';
+import { CheckCircle2, Sparkles } from 'lucide-react';
 import {
   formatShortMoney,
   getCardMoneyValue,
@@ -42,7 +42,7 @@ export function KittyTrumpBar({
           <span className="font-ledger font-bold text-amber-300">
             {formatShortMoney(bidAmount)}
           </span>{' '}
-          and is discarding 3 cards to the Nest &amp; naming Trump...
+          and is discarding 3 cards to the Nest &amp; naming the Trump color...
         </p>
       </div>
     );
@@ -55,10 +55,9 @@ export function KittyTrumpBar({
   const selectedNonMoneyCount = selectedBuryCards.filter(
     (c) => getCardMoneyValue(c) === 0,
   ).length;
-  const canConfirm =
-    selectedBuryCards.length === 3 &&
-    selectedNonMoneyCount >= requiredNonMoney &&
-    selectedTrump !== null;
+  const discardsValid =
+    selectedBuryCards.length === 3 && selectedNonMoneyCount >= requiredNonMoney;
+  const canConfirm = discardsValid && selectedTrump !== null;
 
   return (
     <div className="w-full max-w-4xl mx-auto rounded-2xl border-2 border-amber-400/60 bg-[#072318]/95 px-4 py-3.5 shadow-2xl backdrop-blur-md">
@@ -89,10 +88,15 @@ export function KittyTrumpBar({
                 </span>
               )}
             </p>
+            {selectedTrump === null && (
+              <p className="text-[11px] font-semibold text-amber-300/95 mt-1">
+                2. Select a Trump color to continue
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Step 2: Pick Trump Color */}
+        {/* Step 2: Pick Trump Color (4 mandatory color suits only) */}
         <div className="flex flex-wrap items-center gap-1.5">
           {SUITS.map((suit) => {
             const meta = SUIT_META[suit];
@@ -115,19 +119,6 @@ export function KittyTrumpBar({
               </button>
             );
           })}
-
-          <button
-            type="button"
-            onClick={() => onSelectTrump('no_trump')}
-            className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold border transition cursor-pointer ${
-              selectedTrump === 'no_trump'
-                ? 'border-amber-300 bg-amber-300 text-emerald-950 shadow-md scale-105'
-                : 'border-amber-400/30 bg-emerald-950/85 text-amber-100 hover:bg-emerald-900'
-            }`}
-          >
-            <Ban className="w-3.5 h-3.5" />
-            No Trump
-          </button>
         </div>
 
         {/* Step 3: Confirm Contract */}

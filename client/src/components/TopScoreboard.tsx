@@ -136,7 +136,7 @@ export function TopScoreboard({
               <p className="font-ledger text-xs font-bold text-amber-100 mt-0.5 flex items-center justify-end gap-1.5">
                 <span>{formatShortMoney(game.contract.bidAmount)}</span>
                 <span>•</span>
-                {trump && trump !== 'no_trump' && (
+                {trump && (
                   <span
                     className={`inline-block w-2.5 h-2.5 rounded-full ${SUIT_META[trump].swatchClass} ring-1 ring-white/50`}
                   />

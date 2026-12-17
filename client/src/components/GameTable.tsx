@@ -588,7 +588,7 @@ export function GameTable({
                   </p>
                   <p className="text-xs text-emerald-100/80 mt-1">
                     {isMyNestPhase
-                      ? 'Pick 3 cards from your 16-card hand below to discard face-down, choose the Trump color (or No Trump), and confirm.'
+                      ? 'Pick 3 cards from your 16-card hand below to discard face-down, choose one of the 4 Trump colors (Red, Yellow, Black, or Green), and confirm.'
                       : `${declarerName} is discarding 3 cards to the Nest and naming the Trump color.`}
                   </p>
                 </div>
@@ -610,11 +610,9 @@ export function GameTable({
                   <div className="col-start-2 row-start-2 flex flex-col items-center justify-center text-center px-1">
                     {trump && (
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-[#062015]/90 px-2.5 py-1 text-[11px] font-bold text-amber-200 shadow">
-                        {trump !== 'no_trump' && (
-                          <span
-                            className={`w-2.5 h-2.5 rounded-full ${SUIT_META[trump].swatchClass} ring-1 ring-white/40`}
-                          />
-                        )}
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full ${SUIT_META[trump].swatchClass} ring-1 ring-white/40`}
+                        />
                         {formatTrumpLabel(trump)}
                       </span>
                     )}

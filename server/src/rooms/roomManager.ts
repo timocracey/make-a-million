@@ -668,18 +668,27 @@ export class RoomManager {
     roomCode: string;
     playerToken: string;
     buryCardIds: readonly string[];
-    trumpSuit: TrumpSuit;
+    trumpSuit: TrumpSuit | null | undefined | string;
   }): RoomView {
     const room = this.requireRoom(params.roomCode);
     if (!room.game) {
       throw new RoomError('GAME_NOT_STARTED', 'Game has not started yet.');
     }
     const { seat } = this.requirePlayerInRoom(room, params.playerToken);
+    if (
+      typeof params.trumpSuit !== 'string' ||
+      !room.game.config.suits.includes(params.trumpSuit as TrumpSuit)
+    ) {
+      throw new RoomError(
+        'INVALID_TRUMP_SUIT',
+        'You must declare one of the 4 Trump colors (Red, Yellow, Black, or Green).',
+      );
+    }
     room.game = resolveNestAndTrump(
       room.game,
       seat,
       params.buryCardIds,
-      params.trumpSuit,
+      params.trumpSuit as TrumpSuit,
     );
     this.notifyUpdate(room.roomCode);
     this.scheduleOrRunBotTurns(room);

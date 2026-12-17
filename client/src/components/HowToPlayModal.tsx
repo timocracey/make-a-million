@@ -79,9 +79,9 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
             <ul className="space-y-1.5 text-xs sm:text-sm">
               <li>
                 <strong className="text-amber-300">TIGER (Trump #1):</strong>{' '}
-                Always acts as the single highest Trump card in the game (beats
-                all Trump cards, even in No Trump). Belongs to the Trump suit
-                for following suit.
+                Always acts as the single highest Trump card in the game,
+                beating every card of the declared Trump color. Belongs to the
+                Trump suit for following suit.
               </li>
               <li>
                 <strong className="text-amber-300">BULL (2× Trick):</strong>{' '}
@@ -121,9 +121,11 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
               increases by at least{' '}
               <span className="font-ledger text-amber-200">$10,000</span> (all
               bids divisible by $5,000). The high bidder takes the 3-card Nest
-              (16 cards), discards <strong>3 cards</strong> face-down, and names
-              the <strong>Trump color</strong> (Red, Yellow, Black, Green, or No
-              Trump). <strong>No Money cards in the Nest unless forced:</strong>{' '}
+              (16 cards), discards <strong>3 cards</strong> face-down, and{' '}
+              <strong>must declare one of the 4 color suits</strong> (Red,
+              Yellow, Black, or Green) as <strong>Trump</strong> on every hand
+              (No Trump is not allowed).{' '}
+              <strong>No Money cards in the Nest unless forced:</strong>{' '}
               you must discard non-Money ($0) cards first; only if you hold
               fewer than 3 non-Money cards may you fill the remaining slot(s)
               with Money cards (which still count for the declaring team).

@@ -186,13 +186,8 @@ export function chooseAiNestAndTrump(
     }
   }
 
-  // Consider No Trump only with balanced distribution, strong $40k/$30k stoppers, and Tiger
-  const maxSuitLen = Math.max(...SUITS.map((s) => bySuit[s].length));
-  const stopperSuits = SUITS.filter((s) =>
-    bySuit[s].some((c) => c.rank === '40k' || c.rank === '30k'),
-  ).length;
-  const trumpSuit: TrumpSuit =
-    maxSuitLen <= 4 && stopperSuits >= 3 && hasTiger ? 'no_trump' : bestSuit;
+  // Always declare one of the 4 color suits (Red, Yellow, Black, or Green) as Trump
+  const trumpSuit: TrumpSuit = bestSuit;
 
   // Higher discardScore = better candidate to bury face-down in the Nest.
   // Official rule: Must discard non-Money ($0) cards first; only if holding < 3 non-Money
@@ -203,7 +198,7 @@ export function chooseAiNestAndTrump(
     if (isBear(card)) return -1_200_000;
 
     const suited = card as SuitedCard;
-    const isTrump = trumpSuit !== 'no_trump' && suited.suit === trumpSuit;
+    const isTrump = suited.suit === trumpSuit;
     const suitLen = bySuit[suited.suit].length;
 
     let discardScore = 0;
@@ -211,18 +206,16 @@ export function chooseAiNestAndTrump(
       discardScore -= 300_000 + suited.rankOrder * 8_000;
     } else {
       discardScore += 120_000 - suited.rankOrder * 4_000;
-      if (trumpSuit !== 'no_trump') {
-        if (suitLen === 1) discardScore += 45_000;
-        else if (suitLen === 2) discardScore += 22_000;
-        else if (suitLen === 3) discardScore += 10_000;
-      }
+      if (suitLen === 1) discardScore += 45_000;
+      else if (suitLen === 2) discardScore += 22_000;
+      else if (suitLen === 3) discardScore += 10_000;
     }
     return discardScore;
   };
 
   const scoreMoneyForForcedBury = (card: Card): number => {
     const suited = card as SuitedCard;
-    const isTrump = trumpSuit !== 'no_trump' && suited.suit === trumpSuit;
+    const isTrump = suited.suit === trumpSuit;
     // If forced to bury a Money card, prefer lowest-rank non-trump Money ($5k/$10k)
     return (isTrump ? -200_000 : 0) - suited.moneyValue * 2 - suited.rankOrder * 1_000;
   };
@@ -253,8 +246,7 @@ function cardPowerRank(card: Card, trumpSuit: TrumpSuit): number {
   if (isTiger(card)) return 1_000_000;
   if (isBullOrBear(card)) return -1;
   const suited = card as SuitedCard;
-  const trumpBonus =
-    trumpSuit !== 'no_trump' && suited.suit === trumpSuit ? 500_000 : 0;
+  const trumpBonus = suited.suit === trumpSuit ? 500_000 : 0;
   return trumpBonus + suited.rankOrder;
 }
 
@@ -296,10 +288,7 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
 
     // Lead side-suit $40k boss card early
     const sideBoss = nonBullBear.find(
-      (c) =>
-        isSuited(c) &&
-        c.rank === '40k' &&
-        (trumpSuit === 'no_trump' || c.suit !== trumpSuit),
+      (c) => isSuited(c) && c.rank === '40k' && c.suit !== trumpSuit,
     );
     if (sideBoss) return sideBoss;
 
@@ -310,7 +299,7 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
     }
 
     // Lead high suited trump if declaring
-    if (isDeclaring && trumpSuit !== 'no_trump') {
+    if (isDeclaring) {
       const highTrump = nonBullBear
         .filter((c) => isSuited(c) && c.suit === trumpSuit)
         .sort((a, b) => cardPowerRank(b, trumpSuit) - cardPowerRank(a, trumpSuit))[0];
@@ -322,14 +311,8 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
     // Otherwise lead a low zero-value non-trump card
     const pool = nonBullBear.length > 0 ? nonBullBear : legalCards;
     return [...pool].sort((a, b) => {
-      const aTrump =
-        trumpSuit !== 'no_trump' && getEffectiveSuit(a, trumpSuit) === trumpSuit
-          ? 1
-          : 0;
-      const bTrump =
-        trumpSuit !== 'no_trump' && getEffectiveSuit(b, trumpSuit) === trumpSuit
-          ? 1
-          : 0;
+      const aTrump = getEffectiveSuit(a, trumpSuit) === trumpSuit ? 1 : 0;
+      const bTrump = getEffectiveSuit(b, trumpSuit) === trumpSuit ? 1 : 0;
       if (aTrump !== bTrump) return aTrump - bTrump;
       const moneyDiff = getCardMoneyValue(a) - getCardMoneyValue(b);
       if (moneyDiff !== 0) return moneyDiff;
@@ -362,7 +345,6 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
     (isFourthSeat ||
       isTiger(currentWinningPlay.card) ||
       (isSuited(currentWinningPlay.card) &&
-        trumpSuit !== 'no_trump' &&
         currentWinningPlay.card.suit === trumpSuit &&
         currentWinningPlay.card.rank === '40k' &&
         tigerSafe));

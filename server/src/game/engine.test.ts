@@ -276,6 +276,49 @@ describe('Bidding & 3-Card Nest Phase', () => {
     expect(resolved.hands.east).toHaveLength(13);
   });
 
+  it('rejects null, undefined, NO_TRUMP, or invalid Trump suits when confirming the Nest contract', () => {
+    let state = createGame({ dealer: 'north', rng: createSeededRng(18) });
+    state = placeBid(state, 'east', 175_000);
+    state = passBid(state, 'south');
+    state = passBid(state, 'west');
+    state = passBid(state, 'north');
+
+    const nonMoneyIds = state.hands.east
+      .filter((c) => c.moneyValue === 0)
+      .slice(0, 3)
+      .map((c) => c.id);
+
+    const invalidTrumps: unknown[] = [
+      null,
+      undefined,
+      '',
+      'no_trump',
+      'NO_TRUMP',
+      'blue',
+    ];
+
+    for (const invalidTrump of invalidTrumps) {
+      let caught: unknown = null;
+      try {
+        resolveNestAndTrump(
+          state,
+          'east',
+          nonMoneyIds,
+          invalidTrump as TrumpSuit,
+        );
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(GameError);
+      expect((caught as GameError).code).toBe('INVALID_TRUMP_SUIT');
+    }
+
+    // Valid color suit succeeds
+    const valid = resolveNestAndTrump(state, 'east', nonMoneyIds, 'yellow');
+    expect(valid.phase).toBe('playing');
+    expect(valid.contract?.trumpSuit).toBe('yellow');
+  });
+
   it('redeals and rotates dealer when all 4 players pass', () => {
     let state = createGame({ dealer: 'north', rng: createSeededRng(7) });
     state = passBid(state, 'east');
@@ -312,7 +355,7 @@ describe('Trick Winner, Special Cards (Tiger, Bull, Bear), and Trick Value Calcu
     expect(determineTrickWinner(plays2, 'black').seat).toBe('east');
   });
 
-  it('lets Tiger beat the $40k Trump AND beat everything in No Trump', () => {
+  it('lets Tiger beat the $40k Trump card', () => {
     const plays: PlayedCard[] = [
       { seat: 'north', card: makeSuited('red', '40k') },
       { seat: 'east', card: TIGER },
@@ -320,7 +363,6 @@ describe('Trick Winner, Special Cards (Tiger, Bull, Bear), and Trick Value Calcu
       { seat: 'west', card: makeSuited('green', '40k') },
     ];
     expect(determineTrickWinner(plays, 'red').seat).toBe('east');
-    expect(determineTrickWinner(plays, 'no_trump').seat).toBe('east');
   });
 
   it('never lets Bull or Bear win a trick (even against the lowest 1 card)', () => {

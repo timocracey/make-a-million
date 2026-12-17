@@ -7,8 +7,8 @@ export type Team = (typeof TEAMS)[number];
 export const SUITS = ['red', 'yellow', 'black', 'green'] as const;
 export type Suit = (typeof SUITS)[number];
 
-export type TrumpSuit = Suit | 'no_trump';
-export type EffectiveSuit = Suit | 'tiger_trump';
+export type TrumpSuit = Suit;
+export type EffectiveSuit = Suit;
 
 export const RANK_IDS = [
   '40k',

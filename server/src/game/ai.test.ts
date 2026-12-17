@@ -83,6 +83,9 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
             }
           } else if (state.phase === 'nest_and_trump') {
             const decision = chooseAiNestAndTrump(state, seat);
+            expect(['red', 'yellow', 'black', 'green']).toContain(
+              decision.trumpSuit,
+            );
             expect(decision.buryCardIds).toHaveLength(3);
             expect(new Set(decision.buryCardIds).size).toBe(3);
             const handIds = new Set(state.hands[seat].map((c) => c.id));

@@ -12,12 +12,9 @@ function formatBidAndTrump(
   declarerTeam: Team,
   bidAmount: number,
   trumpSuit: TrumpSuit,
-): { teamLabel: string; bidShort: string; trumpName: string; swatchClass: string | null } {
+): { teamLabel: string; bidShort: string; trumpName: string; swatchClass: string } {
   const teamLabel = declarerTeam === 'NS' ? 'N/S' : 'E/W';
   const bidShort = formatShortMoney(bidAmount);
-  if (trumpSuit === 'no_trump') {
-    return { teamLabel, bidShort, trumpName: 'No Trump', swatchClass: null };
-  }
   return {
     teamLabel,
     bidShort,

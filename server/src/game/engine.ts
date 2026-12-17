@@ -18,6 +18,7 @@ import {
   RoundRecord,
   SEATS,
   Seat,
+  Suit,
   Team,
   TrickResolution,
   TrumpSuit,
@@ -473,10 +474,13 @@ export function resolveNestAndTrump(
       `Only the high bidder (${state.contract?.declarer}) may resolve the Nest and select trump.`,
     );
   }
-  if (trumpSuit !== 'no_trump' && !state.config.suits.includes(trumpSuit)) {
+  if (
+    typeof trumpSuit !== 'string' ||
+    !state.config.suits.includes(trumpSuit as Suit)
+  ) {
     throw new GameError(
       'INVALID_TRUMP_SUIT',
-      `Invalid trump suit "${trumpSuit}".`,
+      'You must declare one of the 4 Trump colors (Red, Yellow, Black, or Green).',
     );
   }
   if (buryCardIds.length !== state.config.nestSize) {
@@ -559,7 +563,7 @@ export function resolveNestAndTrump(
 /**
  * Effective suit of a card for follow-suit rules:
  * - Suited cards belong to their color suit (red, yellow, black, green).
- * - Tiger belongs to the Trump suit (or 'tiger_trump' in No Trump).
+ * - Tiger always belongs to the declared Trump color suit.
  * - Bull and Bear have NO color suit (return null).
  */
 export function getEffectiveSuit(
@@ -570,7 +574,7 @@ export function getEffectiveSuit(
     return card.suit;
   }
   if (card.special === 'tiger') {
-    return trumpSuit === 'no_trump' ? 'tiger_trump' : trumpSuit;
+    return trumpSuit;
   }
   return null;
 }
@@ -643,26 +647,24 @@ export function determineTrickWinner(
     );
   }
 
-  // 1. Tiger always beats everything (even in No Trump)
+  // 1. Tiger always beats everything
   const tigerPlay = eligible.find((p) => isTiger(p.card));
   if (tigerPlay) {
     return tigerPlay;
   }
 
   // 2. Highest suited Trump card
-  if (trumpSuit !== 'no_trump') {
-    const suitedTrumps = eligible.filter(
-      (p) => p.card.kind === 'suited' && p.card.suit === trumpSuit,
+  const suitedTrumps = eligible.filter(
+    (p) => p.card.kind === 'suited' && p.card.suit === trumpSuit,
+  );
+  if (suitedTrumps.length > 0) {
+    return suitedTrumps.reduce((best, current) =>
+      current.card.kind === 'suited' &&
+      best.card.kind === 'suited' &&
+      current.card.rankOrder > best.card.rankOrder
+        ? current
+        : best,
     );
-    if (suitedTrumps.length > 0) {
-      return suitedTrumps.reduce((best, current) =>
-        current.card.kind === 'suited' &&
-        best.card.kind === 'suited' &&
-        current.card.rankOrder > best.card.rankOrder
-          ? current
-          : best,
-      );
-    }
   }
 
   // 3. Highest card of the led color suit (first eligible card must be suited)

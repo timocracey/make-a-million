@@ -6,7 +6,7 @@ export type Team = 'NS' | 'EW';
 export const SUITS = ['red', 'yellow', 'black', 'green'] as const;
 export type Suit = (typeof SUITS)[number];
 
-export type TrumpSuit = Suit | 'no_trump';
+export type TrumpSuit = Suit;
 
 export type RankId =
   | '40k'
@@ -315,6 +315,5 @@ export function formatSeatLabel(seat: Seat): string {
 
 export function formatTrumpLabel(trump: TrumpSuit | null): string {
   if (!trump) return 'Choosing...';
-  if (trump === 'no_trump') return 'No Trump';
   return `${SUIT_META[trump].label} Trump`;
 }
