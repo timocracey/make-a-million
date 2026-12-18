@@ -7,6 +7,7 @@ import {
   chooseAiNestAndTrump,
   countSuitLeads,
   estimateHandBidCap,
+  getFortyPlayedBySuit,
   inferKnownVoids,
 } from './ai.js';
 import { RANK_SPEC_BY_ID } from './config.js';
@@ -1277,5 +1278,104 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
         'east',
       ),
     ).toEqual({ type: 'pass' });
+  });
+
+  it('protects $30,000 YELLOW while $40,000 YELLOW is unplayed and plays a lower Yellow card instead', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(63) });
+
+    // Case 1: Following suit in 2nd seat — East leads Yellow 11, South holds Yellow $30k + Yellow 7 + Yellow 2
+    // while Yellow $40k has NOT been played yet (West holds Yellow $40k).
+    const follow2ndSeatState: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'east',
+        declaringTeam: 'EW',
+        bidAmount: 215_000,
+        trumpSuit: 'red',
+      },
+      completedTricks: [],
+      hands: {
+        north: [makeSuited('yellow', '8')],
+        east: [makeSuited('red', '7')],
+        south: [
+          makeSuited('yellow', '30k'),
+          makeSuited('yellow', '7'),
+          makeSuited('yellow', '2'),
+        ],
+        west: [makeSuited('yellow', '40k')],
+      },
+      currentTrick: {
+        trickNumber: 1,
+        leader: 'east',
+        plays: [{ seat: 'east', card: makeSuited('yellow', '11') }],
+      },
+    };
+
+    expect(getFortyPlayedBySuit(follow2ndSeatState).yellow).toBe(false);
+    const chosen2nd = chooseAiCard(follow2ndSeatState, 'south');
+    expect(chosen2nd.id).not.toBe('yellow-30k');
+    expect(chosen2nd.id).toBe('yellow-2');
+
+    // Case 2: Leading Yellow while Yellow $40k is unplayed — South must lead a low Yellow card, not $30k!
+    const leadYellowState: GameState = {
+      ...follow2ndSeatState,
+      currentTrick: {
+        trickNumber: 1,
+        leader: 'south',
+        plays: [],
+      },
+    };
+    const chosenLead = chooseAiCard(leadYellowState, 'south');
+    expect(chosenLead.id).not.toBe('yellow-30k');
+    expect(chosenLead.id).toBe('yellow-2');
+
+    // Case 3 (Exception c): In 4th seat (last player to act), Yellow $30k is guaranteed to win safely!
+    const fourthSeatSafeState: GameState = {
+      ...follow2ndSeatState,
+      currentTrick: {
+        trickNumber: 1,
+        leader: 'west',
+        plays: [
+          { seat: 'west', card: makeSuited('yellow', '9') },
+          { seat: 'north', card: makeSuited('yellow', '4') },
+          { seat: 'east', card: makeSuited('yellow', '11') },
+        ],
+      },
+    };
+    const chosen4th = chooseAiCard(fourthSeatSafeState, 'south');
+    expect(chosen4th.id).toBe('yellow-30k');
+
+    // Case 4: Once Yellow $40k HAS been played in Trick 1, South can safely win with Yellow $30k in 2nd seat!
+    const trick1Yellow40Played = {
+      trickNumber: 1,
+      leader: 'north' as const,
+      plays: [
+        { seat: 'north' as const, card: makeSuited('yellow', '40k') },
+        { seat: 'east' as const, card: makeSuited('yellow', '4') },
+        { seat: 'south' as const, card: makeSuited('yellow', '3') },
+        { seat: 'west' as const, card: makeSuited('yellow', '1') },
+      ],
+      winner: 'north' as const,
+      winnerTeam: 'NS' as const,
+      rawMoneyPoints: 40_000,
+      hadBull: false,
+      hadBear: false,
+      multiplier: 1 as const,
+      cardPoints: 40_000,
+    };
+    const after40PlayedState: GameState = {
+      ...follow2ndSeatState,
+      completedTricks: [trick1Yellow40Played],
+      currentTrick: {
+        trickNumber: 2,
+        leader: 'east',
+        plays: [{ seat: 'east', card: makeSuited('yellow', '11') }],
+      },
+    };
+    expect(getFortyPlayedBySuit(after40PlayedState).yellow).toBe(true);
+    const chosenAfter40 = chooseAiCard(after40PlayedState, 'south');
+    expect(chosenAfter40.id).toBe('yellow-30k');
   });
 });

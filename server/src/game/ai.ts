@@ -587,6 +587,34 @@ export function countSuitLeads(state: GameState): Record<Suit, number> {
 }
 
 /**
+ * Tracks whether the $40,000 card of each color suit has already been played
+ * in prior completed tricks or earlier in the current trick (public info only).
+ */
+export function getFortyPlayedBySuit(state: GameState): Record<Suit, boolean> {
+  const played: Record<Suit, boolean> = {
+    red: false,
+    yellow: false,
+    black: false,
+    green: false,
+  };
+  for (const trick of state.completedTricks) {
+    for (const p of trick.plays) {
+      if (isSuited(p.card) && p.card.rank === '40k') {
+        played[p.card.suit] = true;
+      }
+    }
+  }
+  if (state.currentTrick) {
+    for (const p of state.currentTrick.plays) {
+      if (isSuited(p.card) && p.card.rank === '40k') {
+        played[p.card.suit] = true;
+      }
+    }
+  }
+  return played;
+}
+
+/**
  * Returns true if at least one card of `suit` strictly higher than `rankOrder`
  * has NOT yet been played and is NOT in `seat`'s own hand (public info + own hand only).
  */
@@ -750,6 +778,18 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
   const voids = inferKnownVoids(state);
   const oppMayTrump = opponentsMayHoldTrump(state, seat, voids);
   const suitLeadCount = countSuitLeads(state);
+  const fortyPlayed = getFortyPlayedBySuit(state);
+  const holds40kBySuit: Record<Suit, boolean> = {
+    red: false,
+    yellow: false,
+    black: false,
+    green: false,
+  };
+  for (const card of state.hands[seat]) {
+    if (isSuited(card) && card.rank === '40k') {
+      holds40kBySuit[card.suit] = true;
+    }
+  }
 
   // Remaining-specials awareness tracked from played tricks + own hand
   const tigerPlayed = isTigerAlreadyPlayed(state);
@@ -934,13 +974,18 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
             risk += 100;
           }
         } else {
-          // Non-trump leads: strong penalty for leading high Money ($10k+) into a known opponent void/ruff
+          // Non-trump leads: strong penalty for leading high Money ($10k+) into a known opponent void/ruff,
+          // for leading a $30k card while that suit's $40k is still unplayed,
           // or risking a 2nd+ round side-suit high Money card while opponents still hold trump
           const secondRoundSideRisk =
             oppMayTrump && suitLeadCount[suited.suit] >= 1;
+          const unprotected30kLead =
+            suited.rank === '30k' && !fortyPlayed[suited.suit];
 
           if (oppCanRuff && money >= 10_000) {
             risk += 10_000 + money;
+          } else if (unprotected30kLead) {
+            risk += 12_000 + money;
           } else if (oppCanRuff && money > 0) {
             risk += 2_000 + money;
           } else if (secondRoundSideRisk && money >= 30_000) {
@@ -1161,12 +1206,27 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
   );
 
   if (!partnerIsWinning) {
-    const safeWinningCards = laterOppCanTrumpLed
-      ? winningCards.filter(
-          (c) =>
-            getEffectiveSuit(c, trumpSuit) === trumpSuit || !isHighMoneyCard(c),
-        )
-      : winningCards;
+    // Protect $30,000 cards while that suit's $40,000 has NOT been played yet:
+    // Unless we are 4th seat (guaranteed safe win as last player) or hold the $40k ourselves,
+    // don't throw $30,000 into an unplayed $40,000 when we have any safer legal card!
+    const isVulnerable30k = (c: Card): boolean => {
+      if (!isSuited(c) || c.rank !== '30k') return false;
+      if (fortyPlayed[c.suit] || holds40kBySuit[c.suit]) return false;
+      if (isFourthSeat) return false;
+      return true;
+    };
+
+    const safeWinningCards = winningCards.filter((c) => {
+      if (isVulnerable30k(c)) return false;
+      if (
+        laterOppCanTrumpLed &&
+        getEffectiveSuit(c, trumpSuit) !== trumpSuit &&
+        isHighMoneyCard(c)
+      ) {
+        return false;
+      }
+      return true;
+    });
 
     // Don't burn a trump ruff on a $0 trick when we have a safe non-Money off-suit discard
     const hasZeroNonTrumpSlough = nonBullBear.some(
