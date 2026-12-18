@@ -1118,4 +1118,164 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
     const trumpComboPlay = chooseAiCard(trumpComboState, 'south');
     expect(trumpComboPlay.id).toBe('red-30k');
   });
+
+  it('hard-blocks leading Tiger whenever holding BOTH Tiger and $40,000 of trump across all lead scenarios', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(61) });
+
+    // Scenario A: Late trick (Trick 10), defender (not declarer), no side high Money, opponents may hold trump
+    const lateDefenderState: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'east',
+      contract: {
+        declarer: 'south',
+        declaringTeam: 'NS',
+        bidAmount: 225_000,
+        trumpSuit: 'green',
+      },
+      completedTricks: [],
+      hands: {
+        north: [makeSuited('green', '8'), makeSuited('yellow', '3')],
+        east: [TIGER, makeSuited('green', '40k'), makeSuited('yellow', '7')],
+        south: [makeSuited('green', '4'), makeSuited('black', '2')],
+        west: [makeSuited('black', '4'), makeSuited('yellow', '2')],
+      },
+      currentTrick: {
+        trickNumber: 10,
+        leader: 'east',
+        plays: [],
+      },
+    };
+    const lateLead = chooseAiCard(lateDefenderState, 'east');
+    expect(lateLead.id).not.toBe('tiger');
+    expect(lateLead.id).toBe('green-40k');
+
+    // Scenario B: Opponents are known void in trump, holding ONLY Tiger + $40,000 of trump
+    const trick1VoidTrump = {
+      trickNumber: 1,
+      leader: 'south' as const,
+      plays: [
+        { seat: 'south' as const, card: makeSuited('green', '11') },
+        { seat: 'west' as const, card: makeSuited('black', '1') },
+        { seat: 'north' as const, card: makeSuited('green', '3') },
+        { seat: 'east' as const, card: makeSuited('yellow', '2') },
+      ],
+      winner: 'south' as const,
+      winnerTeam: 'NS' as const,
+      rawMoneyPoints: 0,
+      hadBull: false,
+      hadBear: false,
+      multiplier: 1 as const,
+      cardPoints: 0,
+    };
+    const onlyTigerAnd40kState: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'south',
+        declaringTeam: 'NS',
+        bidAmount: 225_000,
+        trumpSuit: 'green',
+      },
+      completedTricks: [trick1VoidTrump],
+      hands: {
+        north: [makeSuited('yellow', '4')],
+        east: [makeSuited('yellow', '8')],
+        south: [TIGER, makeSuited('green', '40k')],
+        west: [makeSuited('black', '9')],
+      },
+      currentTrick: {
+        trickNumber: 12,
+        leader: 'south',
+        plays: [],
+      },
+    };
+    const endgameLead = chooseAiCard(onlyTigerAnd40kState, 'south');
+    expect(endgameLead.id).not.toBe('tiger');
+    expect(endgameLead.id).toBe('green-40k');
+  });
+
+  it('contests playable hands past $175,000 into the $210,000-$215,000 range while trash hands still fold', () => {
+    const base = createGame({ dealer: 'north', rng: createSeededRng(62) });
+
+    // Typical playable hand: 4 trumps ($30k, $15k, 9, 4) + side $40k + $10k + $5k = $100k Money, no specials
+    const playableHand: Card[] = [
+      makeSuited('red', '30k'),
+      makeSuited('red', '15k'),
+      makeSuited('red', '9'),
+      makeSuited('red', '4'),
+      makeSuited('yellow', '40k'),
+      makeSuited('yellow', '10k'),
+      makeSuited('yellow', '7'),
+      makeSuited('green', '5k'),
+      makeSuited('green', '8'),
+      makeSuited('green', '3'),
+      makeSuited('green', '2'),
+      makeSuited('black', '11'),
+      makeSuited('black', '1'),
+    ];
+
+    const stateAt175: GameState = {
+      ...base,
+      phase: 'bidding',
+      currentTurn: 'east',
+      hands: { ...base.hands, east: playableHand },
+      bidding: {
+        ...base.bidding,
+        highestBid: 175_000,
+        highestBidder: 'south',
+      },
+    };
+
+    const playableCap = estimateHandBidCap(stateAt175, 'east');
+    expect(playableCap).toBeGreaterThanOrEqual(210_000);
+    expect(playableCap).toBeLessThanOrEqual(225_000);
+
+    // Must NOT fold to an opponent's $175,000 bid — raises to $185,000 and contests to $210,000!
+    expect(chooseAiBidAction(stateAt175, 'east')).toEqual({
+      type: 'bid',
+      amount: 185_000,
+    });
+    const stateAt200: GameState = {
+      ...stateAt175,
+      bidding: {
+        ...stateAt175.bidding,
+        highestBid: 200_000,
+        highestBidder: 'south',
+      },
+    };
+    expect(chooseAiBidAction(stateAt200, 'east')).toEqual({
+      type: 'bid',
+      amount: 210_000,
+    });
+
+    // Genuinely weak/trash hand (flat distribution, low Money, no $40k, no specials) still folds below $210,000
+    const trashHand: Card[] = [
+      makeSuited('red', '10k'),
+      makeSuited('red', '7'),
+      makeSuited('red', '2'),
+      makeSuited('yellow', '5k'),
+      makeSuited('yellow', '8'),
+      makeSuited('yellow', '3'),
+      makeSuited('green', '5k'),
+      makeSuited('green', '9'),
+      makeSuited('green', '4'),
+      makeSuited('green', '1'),
+      makeSuited('black', '7'),
+      makeSuited('black', '3'),
+      makeSuited('black', '2'),
+    ];
+    const trashCap = estimateHandBidCap(
+      { ...stateAt175, hands: { ...base.hands, east: trashHand } },
+      'east',
+    );
+    expect(trashCap).toBeLessThan(175_000);
+    expect(
+      chooseAiBidAction(
+        { ...stateAt175, hands: { ...base.hands, east: trashHand } },
+        'east',
+      ),
+    ).toEqual({ type: 'pass' });
+  });
 });

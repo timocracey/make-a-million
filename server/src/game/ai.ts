@@ -128,32 +128,32 @@ export function estimateHandBidCap(state: GameState, seat: Seat): number {
 
   // 1. Baseline expected capture for declaring partnership (partner + 3-card Widow)
   //    plus half of own Money base (raw Money still requires trick control to keep).
-  let conservativeExpected = 146_000 + handMoney * 0.5;
+  let conservativeExpected = 160_000 + handMoney * 0.5;
 
-  // 2. Trump length & honor control in best suit (with modest extra willingness for 4+ trumps)
+  // 2. Trump length & honor control in best suit (with extra willingness for 4+ trumps)
   if (trumpCards.length >= 4) {
-    conservativeExpected += 5_000 + (trumpCards.length - 3) * 20_000;
+    conservativeExpected += 10_000 + (trumpCards.length - 3) * 20_000;
   } else {
-    conservativeExpected -= (3 - trumpCards.length) * 15_000;
+    conservativeExpected -= (3 - trumpCards.length) * 18_000;
   }
 
   for (const card of trumpCards) {
     if (card.rank === '40k') conservativeExpected += 20_000;
     else if (card.rank === '30k') {
-      conservativeExpected += hasTrump40 || hasTiger ? 14_000 : 9_000;
-    } else if (card.rank === '15k') conservativeExpected += 9_000;
-    else if (card.rank === '11') conservativeExpected += 7_000;
-    else if (card.rank === '10k') conservativeExpected += 3_000;
+      conservativeExpected += hasTrump40 || hasTiger ? 15_000 : 11_000;
+    } else if (card.rank === '15k') conservativeExpected += 10_000;
+    else if (card.rank === '11') conservativeExpected += 8_000;
+    else if (card.rank === '10k') conservativeExpected += 4_000;
   }
 
   // 3. Special cards
   if (hasTiger) {
-    conservativeExpected += 45_000;
+    conservativeExpected += 46_000;
   }
   if (hasBull) {
     // Moderate, conditional Bull bonus: requires trump control to land a big trick,
     // and opponents can override Bull with a later-played Bear unless we hold Bear.
-    let bullBonus = effectiveTrumpCount >= 5 ? 18_000 : 10_000;
+    let bullBonus = effectiveTrumpCount >= 5 ? 18_000 : 12_000;
     if (hasTiger) bullBonus += 6_000;
     if (hasBear) bullBonus += 6_000;
     conservativeExpected += bullBonus;
@@ -180,10 +180,10 @@ export function estimateHandBidCap(state: GameState, seat: Seat): number {
       shortSideSuits++;
     }
     for (const card of cards) {
-      if (card.rank === '40k') conservativeExpected += 13_000;
+      if (card.rank === '40k') conservativeExpected += 14_000;
       else if (card.rank === '30k') {
         // Naked side $30k without its $40k boss is vulnerable to being captured
-        conservativeExpected += hasSuit40 ? 7_000 : 2_000;
+        conservativeExpected += hasSuit40 ? 8_000 : 3_000;
       }
     }
   }
@@ -194,25 +194,48 @@ export function estimateHandBidCap(state: GameState, seat: Seat): number {
     effectiveTrumpCount >= 4 &&
     (shortSideSuits >= 1 || suitedTrumpTopHonors >= 2 || hasTiger)
   ) {
-    conservativeExpected += 6_000;
+    conservativeExpected += 8_000;
   }
 
   // 5. Missing high-card / ceiling risk discount:
   //    Every missing $40,000 card may sit with opponents (protected or trumped).
   const missing40k = 4 - count40k;
-  conservativeExpected -= missing40k * 16_000;
-  if (count40k <= 1 && !hasTiger && !hasBull) {
-    conservativeExpected -= 18_000;
-  } else if (count40k <= 1 && !hasTiger) {
+  conservativeExpected -= missing40k * 12_000;
+  if (count40k === 0 && !hasTiger && !hasBull) {
+    conservativeExpected -= 14_000;
+  } else if (count40k <= 1 && !hasTiger && !hasBull) {
     conservativeExpected -= 8_000;
   }
   if (count30k === 0 && count40k <= 1 && !hasTiger) {
     conservativeExpected -= 8_000;
   }
 
-  // 6. Balanced safety margin (86% of conservative estimated value — bolder than
-  //    overly tight clamps while still preserving clear risk protection)
-  let safeCap = conservativeExpected * 0.86;
+  // 6. Balanced safety margin (88% of conservative estimated value)
+  let safeCap = conservativeExpected * 0.88;
+
+  // 6b. Competitive bidding floor ($210k-$215k) on playable hands:
+  //     Prevents bots from folding timidly at $175k-$200k when holding a reasonable
+  //     trump/Money/special base, while genuinely weak/trash hands still fold below $210k.
+  const hasPlayableTrumpBase =
+    trumpCards.length >= 4 || (trumpCards.length >= 3 && hasTiger);
+  const isPlayableCompetitiveHand =
+    hasPlayableTrumpBase &&
+    ((handMoney >= 85_000 &&
+      (count40k >= 1 || suitedTrumpTopHonors >= 2 || hasTiger || hasBull)) ||
+      (handMoney >= 60_000 &&
+        (hasTiger ||
+          hasBull ||
+          (trumpCards.length >= 5 && suitedTrumpTopHonors >= 1))));
+
+  if (isPlayableCompetitiveHand) {
+    const competitiveFloor =
+      trumpCards.length >= 5 ||
+      (hasTiger && handMoney >= 75_000) ||
+      (count40k >= 2 && trumpCards.length >= 4)
+        ? 215_000
+        : 210_000;
+    safeCap = Math.max(safeCap, competitiveFloor);
+  }
 
   // 7. Control gates for high bids ($250,000+ and $275,000+)
   const hasHighBidTrumpControl =
@@ -267,7 +290,7 @@ export function chooseAiBidAction(
 
   let cap = estimateHandBidCap(state, seat);
 
-  // If an opponent has already bid high ($215k+), that signals opponents hold
+  // If an opponent has already bid high ($220k+), that signals opponents hold
   // missing high cards / Tiger — apply extra caution when we lack Tiger and 2+ $40k cards.
   const hand = state.hands[seat];
   const hasTiger = hand.some(isTiger);
@@ -275,15 +298,15 @@ export function chooseAiBidAction(
   if (
     opponentLeading &&
     highestBid !== null &&
-    highestBid >= 215_000 &&
+    highestBid >= 220_000 &&
     !hasTiger &&
     count40k <= 1
   ) {
     cap = Math.max(0, cap - 10_000);
   }
 
-  // Avoid pushing partner unnecessarily unless holding a significantly stronger hand
-  if (partnerLeading && cap < bounds.min + 45_000) {
+  // Avoid pushing partner unnecessarily unless holding a clearly stronger hand
+  if (partnerLeading && cap < bounds.min + 35_000) {
     return { type: 'pass' };
   }
 
@@ -754,12 +777,16 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
       .filter((c): c is SuitedCard => isSuited(c) && c.suit === trumpSuit)
       .sort((a, b) => b.rankOrder - a.rankOrder);
     const ownSuitLengths = countBySuit(state.hands[seat]);
+    const tigerCard = myTrumps.find(isTiger);
+    const trump40k = suitedTrumps.find((c) => c.rank === '40k');
+
+    // Hard invariant: whenever leading with BOTH Tiger AND $40,000 of trump in hand,
+    // NEVER burn Tiger before our own $40,000 of trump!
+    const hardBlockTigerLead = Boolean(tigerCard && trump40k);
 
     // 1. Pull trumps ONLY while opponents may still hold trump (stop bleeding trump once
     //    both opponents are known void in trump or all remaining trumps are accounted for).
     if (oppMayTrump && myTrumps.length > 0) {
-      const tigerCard = myTrumps.find(isTiger);
-      const trump40k = suitedTrumps.find((c) => c.rank === '40k');
       const hasSideMoneyToProtect = mySideHighMoney.length > 0;
       const wantsToPullTrumps =
         isDeclaring || (hasSideMoneyToProtect && suitedTrumps.length >= 2);
@@ -767,16 +794,13 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
       // Rule 1: Holding BOTH Tiger AND $40,000 of trump — lead $40,000 of trump FIRST
       // while keeping Tiger in hand! Nothing can beat $40k trump while we hold Tiger,
       // and burning Tiger first risks letting a newly trump-void opponent Bear $40k later.
-      if (
-        tigerCard &&
-        trump40k &&
-        (wantsToPullTrumps || mySideHighMoney.length > 0 || trick.trickNumber <= 8)
-      ) {
+      if (hardBlockTigerLead && trump40k) {
         return trump40k;
       }
 
       if (
         tigerCard &&
+        !hardBlockTigerLead &&
         (isDeclaring || mySideHighMoney.length > 0) &&
         trick.trickNumber <= 8
       ) {
@@ -855,14 +879,23 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
     }
 
     // 3. Otherwise choose the safest lead:
+    //    - Hard-suppress leading Tiger whenever we also hold $40,000 of trump
     //    - When !oppMayTrump, strongly avoid bleeding remaining trumps while non-trump leads exist
     //    - Strongly penalize high trump Money ($40k/$30k/$15k) while Tiger or a higher trump is live
     //    - Strongly penalize leading high non-trump Money ($10k-$40k) into a known opponent void/ruff
     //      or on a 2nd+ round of a side suit while opponents may still hold trump
-    const pool = nonBullBear.length > 0 ? nonBullBear : legalCards;
+    const basePool = nonBullBear.length > 0 ? nonBullBear : legalCards;
+    const filteredPool = hardBlockTigerLead
+      ? basePool.filter((c) => !isTiger(c))
+      : basePool;
+    const pool = filteredPool.length > 0 ? filteredPool : basePool;
+
     return [...pool].sort((a, b) => {
       const scoreLeadRisk = (card: Card): number => {
-        if (isTiger(card)) return !oppMayTrump ? 4_800 : 500;
+        if (isTiger(card)) {
+          if (hardBlockTigerLead) return 999_999;
+          return !oppMayTrump ? 4_800 : 500;
+        }
         if (isBullOrBear(card)) return 10_000;
         const suited = card as SuitedCard;
         const isTrump = suited.suit === trumpSuit;
