@@ -5,6 +5,7 @@ import {
   chooseAiBidAction,
   chooseAiCard,
   chooseAiNestAndTrump,
+  countSuitLeads,
   estimateHandBidCap,
   inferKnownVoids,
 } from './ai.js';
@@ -883,5 +884,238 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
     };
     const leadAfterTigerGone = chooseAiCard(trick2TigerGoneState, 'north');
     expect(leadAfterTigerGone.id).toBe('green-40k');
+  });
+
+  it('prefers leading $40,000 of trump before Tiger when holding BOTH Tiger and $40,000 of trump', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(57) });
+
+    // South (declarer) leads Trick 1 with Red as trump, holding BOTH Tiger AND Red $40,000.
+    // South should lead Red $40,000 first while keeping Tiger in hand!
+    const state: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'south',
+        declaringTeam: 'NS',
+        bidAmount: 250_000,
+        trumpSuit: 'red',
+      },
+      completedTricks: [],
+      hands: {
+        north: [makeSuited('yellow', '8')],
+        east: [makeSuited('red', '7')],
+        south: [
+          TIGER,
+          makeSuited('red', '40k'),
+          makeSuited('red', '11'),
+          makeSuited('green', '40k'),
+          makeSuited('yellow', '2'),
+        ],
+        west: [makeSuited('red', '4'), BEAR],
+      },
+      currentTrick: {
+        trickNumber: 1,
+        leader: 'south',
+        plays: [],
+      },
+    };
+
+    const chosen = chooseAiCard(state, 'south');
+    expect(chosen.id).toBe('red-40k');
+  });
+
+  it('stops leading trump when both opponents are known to be void in trump and cashes safe side-suit winners instead', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(58) });
+
+    // Trick 1 led Red (trump); BOTH opponents (East and West) failed to follow Red!
+    const trick1BothOppsVoidTrump = {
+      trickNumber: 1,
+      leader: 'south' as const,
+      plays: [
+        { seat: 'south' as const, card: makeSuited('red', '40k') },
+        { seat: 'west' as const, card: makeSuited('black', '1') },
+        { seat: 'north' as const, card: makeSuited('red', '3') },
+        { seat: 'east' as const, card: makeSuited('yellow', '2') },
+      ],
+      winner: 'south' as const,
+      winnerTeam: 'NS' as const,
+      rawMoneyPoints: 40_000,
+      hadBull: false,
+      hadBear: false,
+      multiplier: 1 as const,
+      cardPoints: 40_000,
+    };
+
+    // Trick 2: South holds Tiger + Red $30k + Red 9 (trumps) AND Yellow $40k + Green 7 (side suits).
+    // Since both opponents are void in Red trump, South must stop bleeding trump and cash Yellow $40k!
+    const stateWithSideBoss: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'south',
+        declaringTeam: 'NS',
+        bidAmount: 240_000,
+        trumpSuit: 'red',
+      },
+      completedTricks: [trick1BothOppsVoidTrump],
+      hands: {
+        north: [makeSuited('yellow', '4')],
+        east: [makeSuited('yellow', '8')],
+        south: [
+          TIGER,
+          makeSuited('red', '30k'),
+          makeSuited('red', '9'),
+          makeSuited('yellow', '40k'),
+          makeSuited('green', '7'),
+        ],
+        west: [makeSuited('green', '9')],
+      },
+      currentTrick: {
+        trickNumber: 2,
+        leader: 'south',
+        plays: [],
+      },
+    };
+
+    const chosen1 = chooseAiCard(stateWithSideBoss, 'south');
+    expect(chosen1.id).toBe('yellow-40k');
+
+    // Even without a side $40k boss, South still avoids bleeding remaining trumps when a non-trump card exists!
+    const stateNoSideBoss: GameState = {
+      ...stateWithSideBoss,
+      hands: {
+        ...stateWithSideBoss.hands,
+        south: [
+          TIGER,
+          makeSuited('red', '9'),
+          makeSuited('green', '7'),
+          makeSuited('black', '4'),
+        ],
+      },
+    };
+    const chosen2 = chooseAiCard(stateNoSideBoss, 'south');
+    expect(chosen2.kind === 'suited' && chosen2.suit !== 'red').toBe(true);
+  });
+
+  it('cashes a side-suit $40,000 on round 1 of that suit instead of deferring to round 2', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(59) });
+
+    // Trick 1 was Green (round 1 of Green already happened); Yellow has NOT been led yet (round 1 of Yellow).
+    const trick1GreenLed = {
+      trickNumber: 1,
+      leader: 'north' as const,
+      plays: [
+        { seat: 'north' as const, card: makeSuited('green', '9') },
+        { seat: 'east' as const, card: makeSuited('green', '8') },
+        { seat: 'south' as const, card: makeSuited('green', '11') },
+        { seat: 'west' as const, card: makeSuited('green', '2') },
+      ],
+      winner: 'south' as const,
+      winnerTeam: 'NS' as const,
+      rawMoneyPoints: 0,
+      hadBull: false,
+      hadBear: false,
+      multiplier: 1 as const,
+      cardPoints: 0,
+    };
+
+    // Trick 2: Defender South is on lead holding Yellow $40k (round 1!), Green $40k (round 2!),
+    // Black 3, and Red 7 (trump). South should cash Yellow $40k on round 1 of Yellow!
+    const state: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'east',
+        declaringTeam: 'EW',
+        bidAmount: 210_000,
+        trumpSuit: 'red',
+      },
+      completedTricks: [trick1GreenLed],
+      hands: {
+        north: [makeSuited('yellow', '3')],
+        east: [makeSuited('red', '11'), makeSuited('yellow', '4')],
+        south: [
+          makeSuited('green', '40k'),
+          makeSuited('yellow', '40k'),
+          makeSuited('black', '3'),
+          makeSuited('red', '7'),
+        ],
+        west: [makeSuited('red', '4'), makeSuited('yellow', '7')],
+      },
+      currentTrick: {
+        trickNumber: 2,
+        leader: 'south',
+        plays: [],
+      },
+    };
+
+    const leadCounts = countSuitLeads(state);
+    expect(leadCounts.green).toBe(1);
+    expect(leadCounts.yellow).toBe(0);
+
+    const chosen = chooseAiCard(state, 'south');
+    expect(chosen.id).toBe('yellow-40k');
+  });
+
+  it('plays $30,000 onto partner winning $40,000 of the same suit (40-30 combo)', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(60) });
+
+    // Round 1 of Yellow: North (partner) leads Yellow $40,000, East follows Yellow 4.
+    // South (3rd seat) holds Yellow $30,000 and Yellow 2; West (4th seat) is not known void in Yellow.
+    // South should play Yellow $30,000 right now to secure the $70,000 40-30 combo!
+    const sideSuitComboState: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'south',
+      contract: {
+        declarer: 'north',
+        declaringTeam: 'NS',
+        bidAmount: 225_000,
+        trumpSuit: 'red',
+      },
+      completedTricks: [],
+      hands: {
+        north: [makeSuited('red', '11')],
+        east: [makeSuited('red', '7')],
+        south: [makeSuited('yellow', '30k'), makeSuited('yellow', '2')],
+        west: [makeSuited('yellow', '8'), makeSuited('red', '4')],
+      },
+      currentTrick: {
+        trickNumber: 1,
+        leader: 'north',
+        plays: [
+          { seat: 'north', card: makeSuited('yellow', '40k') },
+          { seat: 'east', card: makeSuited('yellow', '4') },
+        ],
+      },
+    };
+
+    const sideComboPlay = chooseAiCard(sideSuitComboState, 'south');
+    expect(sideComboPlay.id).toBe('yellow-30k');
+
+    // Also verify 40-30 combo in the trump suit when partner leads Red $40,000 and Tiger is safe (held by South)!
+    const trumpComboState: GameState = {
+      ...sideSuitComboState,
+      hands: {
+        north: [makeSuited('yellow', '8')],
+        east: [makeSuited('red', '4')],
+        south: [TIGER, makeSuited('red', '30k'), makeSuited('red', '2')],
+        west: [makeSuited('red', '7')],
+      },
+      currentTrick: {
+        trickNumber: 1,
+        leader: 'north',
+        plays: [
+          { seat: 'north', card: makeSuited('red', '40k') },
+          { seat: 'east', card: makeSuited('red', '4') },
+        ],
+      },
+    };
+
+    const trumpComboPlay = chooseAiCard(trumpComboState, 'south');
+    expect(trumpComboPlay.id).toBe('red-30k');
   });
 });

@@ -539,6 +539,31 @@ function isHighMoneyCard(card: Card): boolean {
 }
 
 /**
+ * Counts how many completed tricks in the current hand led each color suit
+ * (using only public played-trick history).
+ */
+export function countSuitLeads(state: GameState): Record<Suit, number> {
+  const counts: Record<Suit, number> = {
+    red: 0,
+    yellow: 0,
+    black: 0,
+    green: 0,
+  };
+  const trumpSuit = state.contract?.trumpSuit;
+  if (!trumpSuit) return counts;
+
+  for (const trick of state.completedTricks) {
+    const firstSuitPlay = trick.plays.find(
+      (p) => getEffectiveSuit(p.card, trumpSuit) !== null,
+    );
+    if (!firstSuitPlay) continue;
+    const ledSuit = getEffectiveSuit(firstSuitPlay.card, trumpSuit);
+    if (ledSuit) counts[ledSuit]++;
+  }
+  return counts;
+}
+
+/**
  * Returns true if at least one card of `suit` strictly higher than `rankOrder`
  * has NOT yet been played and is NOT in `seat`'s own hand (public info + own hand only).
  */
@@ -701,6 +726,7 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
   const nonBullBear = legalCards.filter((c) => !isBullOrBear(c));
   const voids = inferKnownVoids(state);
   const oppMayTrump = opponentsMayHoldTrump(state, seat, voids);
+  const suitLeadCount = countSuitLeads(state);
 
   // Remaining-specials awareness tracked from played tricks + own hand
   const tigerPlayed = isTigerAlreadyPlayed(state);
@@ -724,11 +750,31 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
     const myTrumps = nonBullBear.filter(
       (c) => getEffectiveSuit(c, trumpSuit) === trumpSuit,
     );
+    const suitedTrumps = myTrumps
+      .filter((c): c is SuitedCard => isSuited(c) && c.suit === trumpSuit)
+      .sort((a, b) => b.rankOrder - a.rankOrder);
+    const ownSuitLengths = countBySuit(state.hands[seat]);
 
-    // 1. Prefer leading trump to draw out opposing trumps before risking big side-suit Money cards,
-    //    BUT NEVER casually lead high trump Money ($40k/$30k/$15k) while Tiger is still live!
+    // 1. Pull trumps ONLY while opponents may still hold trump (stop bleeding trump once
+    //    both opponents are known void in trump or all remaining trumps are accounted for).
     if (oppMayTrump && myTrumps.length > 0) {
       const tigerCard = myTrumps.find(isTiger);
+      const trump40k = suitedTrumps.find((c) => c.rank === '40k');
+      const hasSideMoneyToProtect = mySideHighMoney.length > 0;
+      const wantsToPullTrumps =
+        isDeclaring || (hasSideMoneyToProtect && suitedTrumps.length >= 2);
+
+      // Rule 1: Holding BOTH Tiger AND $40,000 of trump — lead $40,000 of trump FIRST
+      // while keeping Tiger in hand! Nothing can beat $40k trump while we hold Tiger,
+      // and burning Tiger first risks letting a newly trump-void opponent Bear $40k later.
+      if (
+        tigerCard &&
+        trump40k &&
+        (wantsToPullTrumps || mySideHighMoney.length > 0 || trick.trickNumber <= 8)
+      ) {
+        return trump40k;
+      }
+
       if (
         tigerCard &&
         (isDeclaring || mySideHighMoney.length > 0) &&
@@ -737,15 +783,8 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
         return tigerCard;
       }
 
-      const suitedTrumps = myTrumps
-        .filter((c): c is SuitedCard => isSuited(c) && c.suit === trumpSuit)
-        .sort((a, b) => b.rankOrder - a.rankOrder);
-
       if (suitedTrumps.length > 0) {
         const topTrump = suitedTrumps[0];
-        const hasSideMoneyToProtect = mySideHighMoney.length > 0;
-        const wantsToPullTrumps =
-          isDeclaring || (hasSideMoneyToProtect && suitedTrumps.length >= 2);
         const topTrumpIsUnbeatable =
           tigerSafe &&
           !hasHigherUnplayedCardInSuit(
@@ -774,24 +813,57 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
       }
     }
 
-    // 2. Lead a SAFE side-suit $40k boss card ONLY if no later opponent is known void & able to trump it
-    const safeSideBoss = nonBullBear.find(
-      (c) =>
-        isSuited(c) &&
-        c.rank === '40k' &&
-        c.suit !== trumpSuit &&
-        !canLaterOpponentTrumpSuit(state, seat, c.suit, voids),
+    // 2. Cash safe side-suit winners:
+    //    - When opponents are OUT of trump (!oppMayTrump), stop bleeding trump and cash
+    //      any guaranteed side-suit boss winner ($40k, or $30k/$15k once higher cards are gone).
+    //    - While opponents may hold trump, strongly favor cashing a non-trump $40,000 on
+    //      the FIRST round of that suit (suitLeadCount === 0) before players go void on round 2.
+    const sideSuited = nonBullBear.filter(
+      (c): c is SuitedCard => isSuited(c) && c.suit !== trumpSuit,
     );
-    if (safeSideBoss) return safeSideBoss;
+
+    if (!oppMayTrump) {
+      const guaranteedSideWinners = sideSuited
+        .filter(
+          (c) => !hasHigherUnplayedCardInSuit(state, seat, c.suit, c.rankOrder),
+        )
+        .sort((a, b) => {
+          const moneyDiff = b.moneyValue - a.moneyValue;
+          if (moneyDiff !== 0) return moneyDiff;
+          const leadDiff = suitLeadCount[a.suit] - suitLeadCount[b.suit];
+          if (leadDiff !== 0) return leadDiff;
+          return b.rankOrder - a.rankOrder;
+        });
+      if (guaranteedSideWinners.length > 0) {
+        return guaranteedSideWinners[0];
+      }
+    }
+
+    const firstRoundSafeSide40k = sideSuited
+      .filter(
+        (c) =>
+          c.rank === '40k' &&
+          suitLeadCount[c.suit] === 0 &&
+          !canLaterOpponentTrumpSuit(state, seat, c.suit, voids),
+      )
+      .sort(
+        (a, b) =>
+          ownSuitLengths[a.suit].length - ownSuitLengths[b.suit].length,
+      );
+    if (firstRoundSafeSide40k.length > 0) {
+      return firstRoundSafeSide40k[0];
+    }
 
     // 3. Otherwise choose the safest lead:
+    //    - When !oppMayTrump, strongly avoid bleeding remaining trumps while non-trump leads exist
     //    - Strongly penalize high trump Money ($40k/$30k/$15k) while Tiger or a higher trump is live
     //    - Strongly penalize leading high non-trump Money ($10k-$40k) into a known opponent void/ruff
+    //      or on a 2nd+ round of a side suit while opponents may still hold trump
     const pool = nonBullBear.length > 0 ? nonBullBear : legalCards;
     return [...pool].sort((a, b) => {
       const scoreLeadRisk = (card: Card): number => {
-        if (isTiger(card)) return 500; // Save Tiger unless drawing trumps above
-        if (isBullOrBear(card)) return 1_000;
+        if (isTiger(card)) return !oppMayTrump ? 4_800 : 500;
+        if (isBullOrBear(card)) return 10_000;
         const suited = card as SuitedCard;
         const isTrump = suited.suit === trumpSuit;
         const oppCanRuff =
@@ -806,10 +878,11 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
             trumpSuit,
             suited.rankOrder,
           );
-          const trumpLeadIsVulnerable =
-            oppMayTrump && (tigerLiveWithOthers || higherTrumpOut);
-
-          if (trumpLeadIsVulnerable) {
+          if (!oppMayTrump) {
+            // Opponents are out of trump -> save our remaining trumps for ruffing/control
+            // instead of bleeding them while we still have non-trump cards to lead!
+            risk += 4_000 + (money > 0 ? 100 : 0);
+          } else if (tigerLiveWithOthers || higherTrumpOut) {
             // Huge penalty for leading high trump Money ($40k/$30k/$15k) while Tiger or higher trump is live!
             if (money >= 30_000) {
               risk += 25_000 + money;
@@ -824,15 +897,21 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
               risk += 60;
             }
           } else {
-            // Genuinely safe trump lead (opponents out of trump, or Tiger gone & boss trump)
-            risk += !oppMayTrump ? 20 : 100;
+            // Tiger is gone/held and no higher suited trump remains -> genuinely safe boss trump
+            risk += 100;
           }
         } else {
           // Non-trump leads: strong penalty for leading high Money ($10k+) into a known opponent void/ruff
+          // or risking a 2nd+ round side-suit high Money card while opponents still hold trump
+          const secondRoundSideRisk =
+            oppMayTrump && suitLeadCount[suited.suit] >= 1;
+
           if (oppCanRuff && money >= 10_000) {
             risk += 10_000 + money;
           } else if (oppCanRuff && money > 0) {
             risk += 2_000 + money;
+          } else if (secondRoundSideRisk && money >= 30_000) {
+            risk += 4_500 + money / 10;
           } else if (money >= 10_000) {
             risk += 1_000 + money / 100;
           } else if (money > 0) {
@@ -883,6 +962,33 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
       voids,
       tigerSafe,
     );
+
+  // Rule 4: 40-30 Combo — when partner is currently winning with the $40,000 of a suit
+  // and remaining later players are unlikely to beat/trump it, play the $30,000 of that
+  // same suit right now to lock in $70,000 before the $30,000 can get trumped on round 2!
+  const partnerWonWith40k =
+    partnerIsWinning &&
+    isSuited(currentWinningPlay.card) &&
+    currentWinningPlay.card.rank === '40k';
+  if (partnerWonWith40k && !bearCurrentlyActive) {
+    const partner40kSuit = (currentWinningPlay.card as SuitedCard).suit;
+    const partner40kSafeForCombo =
+      partner40kSuit === trumpSuit
+        ? isFourthSeat || tigerSafe
+        : isFourthSeat ||
+          !oppMayTrump ||
+          (!laterOppCanTrumpLed && suitLeadCount[partner40kSuit] === 0);
+
+    if (partner40kSafeForCombo) {
+      const matching30k = legalCards.find(
+        (c) =>
+          isSuited(c) && c.suit === partner40kSuit && c.rank === '30k',
+      );
+      if (matching30k) {
+        return matching30k;
+      }
+    }
+  }
 
   // Case 1: Partner has this trick locked up!
   if (partnerLikelySafe) {
