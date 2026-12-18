@@ -701,8 +701,12 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
   const nonBullBear = legalCards.filter((c) => !isBullOrBear(c));
   const voids = inferKnownVoids(state);
   const oppMayTrump = opponentsMayHoldTrump(state, seat, voids);
-  const tigerSafe =
-    isTigerAlreadyPlayed(state) || state.hands[seat].some(isTiger);
+
+  // Remaining-specials awareness tracked from played tricks + own hand
+  const tigerPlayed = isTigerAlreadyPlayed(state);
+  const holdsTiger = state.hands[seat].some(isTiger);
+  const tigerSafe = tigerPlayed || holdsTiger;
+  const tigerLiveWithOthers = !tigerSafe;
 
   const firstSuitPlay = trick.plays.find(
     (p) => getEffectiveSuit(p.card, trumpSuit) !== null,
@@ -721,7 +725,8 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
       (c) => getEffectiveSuit(c, trumpSuit) === trumpSuit,
     );
 
-    // 1. Prefer leading trump to draw out opposing trumps before risking big side-suit Money cards
+    // 1. Prefer leading trump to draw out opposing trumps before risking big side-suit Money cards,
+    //    BUT NEVER casually lead high trump Money ($40k/$30k/$15k) while Tiger is still live!
     if (oppMayTrump && myTrumps.length > 0) {
       const tigerCard = myTrumps.find(isTiger);
       if (
@@ -739,12 +744,32 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
       if (suitedTrumps.length > 0) {
         const topTrump = suitedTrumps[0];
         const hasSideMoneyToProtect = mySideHighMoney.length > 0;
-        if (
-          (topTrump.rank === '40k' && tigerSafe) ||
-          (isDeclaring && topTrump.rankOrder >= 11) ||
-          (hasSideMoneyToProtect && suitedTrumps.length >= 2)
-        ) {
+        const wantsToPullTrumps =
+          isDeclaring || (hasSideMoneyToProtect && suitedTrumps.length >= 2);
+        const topTrumpIsUnbeatable =
+          tigerSafe &&
+          !hasHigherUnplayedCardInSuit(
+            state,
+            seat,
+            trumpSuit,
+            topTrump.rankOrder,
+          );
+
+        // Only lead top high-Money trump ($40k/$30k/$15k) when Tiger is already gone/held
+        // AND no higher suited trump remains unplayed outside our hand.
+        if (topTrumpIsUnbeatable && (wantsToPullTrumps || topTrump.rank === '40k')) {
           return topTrump;
+        }
+
+        // While Tiger (or a higher suited trump) is still live, pull trumps / flush out Tiger
+        // with a low or mid $0 trump (1-9 or 11) rather than risking $40k/$30k/$15k trump!
+        if (wantsToPullTrumps) {
+          const safeFlushTrumps = suitedTrumps
+            .filter((c) => c.moneyValue === 0)
+            .sort((a, b) => a.rankOrder - b.rankOrder);
+          if (safeFlushTrumps.length > 0) {
+            return safeFlushTrumps[0];
+          }
         }
       }
     }
@@ -759,8 +784,9 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
     );
     if (safeSideBoss) return safeSideBoss;
 
-    // 3. Otherwise choose the safest lead: heavily penalize leading high Money cards ($10k-$40k)
-    //    into a non-trump suit where a later opponent is known to be void and can trump them!
+    // 3. Otherwise choose the safest lead:
+    //    - Strongly penalize high trump Money ($40k/$30k/$15k) while Tiger or a higher trump is live
+    //    - Strongly penalize leading high non-trump Money ($10k-$40k) into a known opponent void/ruff
     const pool = nonBullBear.length > 0 ? nonBullBear : legalCards;
     return [...pool].sort((a, b) => {
       const scoreLeadRisk = (card: Card): number => {
@@ -772,22 +798,48 @@ export function chooseAiCard(state: GameState, seat: Seat): Card {
           !isTrump && canLaterOpponentTrumpSuit(state, seat, suited.suit, voids);
         const money = suited.moneyValue;
 
-        // Strong penalty for leading high Money ($10k+) into a known opponent void/ruff!
         let risk = 0;
-        if (oppCanRuff && money >= 10_000) {
-          risk += 10_000 + money;
-        } else if (oppCanRuff && money > 0) {
-          risk += 2_000 + money;
-        } else if (money >= 10_000) {
-          risk += 1_000 + money / 100;
-        } else if (money > 0) {
-          risk += 200;
+        if (isTrump) {
+          const higherTrumpOut = hasHigherUnplayedCardInSuit(
+            state,
+            seat,
+            trumpSuit,
+            suited.rankOrder,
+          );
+          const trumpLeadIsVulnerable =
+            oppMayTrump && (tigerLiveWithOthers || higherTrumpOut);
+
+          if (trumpLeadIsVulnerable) {
+            // Huge penalty for leading high trump Money ($40k/$30k/$15k) while Tiger or higher trump is live!
+            if (money >= 30_000) {
+              risk += 25_000 + money;
+            } else if (money >= 15_000) {
+              risk += 15_000 + money;
+            } else if (money >= 10_000) {
+              risk += 4_000 + money / 10;
+            } else if (money > 0) {
+              risk += 1_500;
+            } else {
+              // Low/mid $0 trump is a reasonable trump-flushing lead
+              risk += 60;
+            }
+          } else {
+            // Genuinely safe trump lead (opponents out of trump, or Tiger gone & boss trump)
+            risk += !oppMayTrump ? 20 : 100;
+          }
+        } else {
+          // Non-trump leads: strong penalty for leading high Money ($10k+) into a known opponent void/ruff
+          if (oppCanRuff && money >= 10_000) {
+            risk += 10_000 + money;
+          } else if (oppCanRuff && money > 0) {
+            risk += 2_000 + money;
+          } else if (money >= 10_000) {
+            risk += 1_000 + money / 100;
+          } else if (money > 0) {
+            risk += 200;
+          }
         }
 
-        // Slightly prefer keeping trumps unless non-trump leads are risky
-        if (isTrump) {
-          risk += oppMayTrump ? 80 : 120;
-        }
         // Prefer lower rank when leading a passive/safe card
         risk += suited.rankOrder;
         return risk;

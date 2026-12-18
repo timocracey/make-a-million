@@ -780,4 +780,108 @@ describe('AI bots — official 55-card Make a Million legality and tactics', () 
     const chosen = chooseAiCard(state, 'south');
     expect(chosen.id).toBe('black-3');
   });
+
+  it('avoids leading $40,000/$30,000/$15,000 trump on Trick 1 while Tiger is still live and leads a lower Green card instead', () => {
+    const base = createGame({ dealer: 'west', rng: createSeededRng(56) });
+
+    // Declarer (North) leads Trick 1 with Green as trump, holding $40k, $30k, $15k, 7, 3 of Green
+    // while Tiger is still unaccounted for (West holds Tiger).
+    const trick1State: GameState = {
+      ...base,
+      phase: 'playing',
+      currentTurn: 'north',
+      contract: {
+        declarer: 'north',
+        declaringTeam: 'NS',
+        bidAmount: 215_000,
+        trumpSuit: 'green',
+      },
+      completedTricks: [],
+      hands: {
+        north: [
+          makeSuited('green', '40k'),
+          makeSuited('green', '30k'),
+          makeSuited('green', '15k'),
+          makeSuited('green', '7'),
+          makeSuited('green', '3'),
+          makeSuited('yellow', '9'),
+          makeSuited('black', '4'),
+        ],
+        east: [makeSuited('green', '8'), makeSuited('red', '4')],
+        south: [makeSuited('green', '4'), makeSuited('yellow', '2')],
+        west: [TIGER, makeSuited('green', '2')],
+      },
+      currentTrick: {
+        trickNumber: 1,
+        leader: 'north',
+        plays: [],
+      },
+    };
+
+    const leadWithTigerLive = chooseAiCard(trick1State, 'north');
+    expect(leadWithTigerLive.id).not.toBe('green-40k');
+    expect(leadWithTigerLive.id).not.toBe('green-30k');
+    expect(leadWithTigerLive.id).not.toBe('green-15k');
+    expect(leadWithTigerLive.kind === 'suited' && leadWithTigerLive.suit).toBe('green');
+    expect(leadWithTigerLive.id).toBe('green-3');
+
+    // If North holds ONLY high-Money Green trumps ($40k/$30k) plus safe off-suit cards while Tiger is live,
+    // North must lead a safe off-suit card instead of feeding $40k Green to Tiger.
+    const noLowTrumpState: GameState = {
+      ...trick1State,
+      hands: {
+        ...trick1State.hands,
+        north: [
+          makeSuited('green', '40k'),
+          makeSuited('green', '30k'),
+          makeSuited('yellow', '9'),
+          makeSuited('black', '4'),
+        ],
+      },
+    };
+    const safeNonTrumpLead = chooseAiCard(noLowTrumpState, 'north');
+    expect(safeNonTrumpLead.id).not.toBe('green-40k');
+    expect(safeNonTrumpLead.id).not.toBe('green-30k');
+
+    // Once Tiger has been played in Trick 1, North can safely lead $40,000 GREEN on Trick 2!
+    const trick1WithTigerPlayed = {
+      trickNumber: 1,
+      leader: 'north' as const,
+      plays: [
+        { seat: 'north' as const, card: makeSuited('green', '3') },
+        { seat: 'east' as const, card: makeSuited('green', '8') },
+        { seat: 'south' as const, card: makeSuited('green', '4') },
+        { seat: 'west' as const, card: TIGER },
+      ],
+      winner: 'west' as const,
+      winnerTeam: 'EW' as const,
+      rawMoneyPoints: 0,
+      hadBull: false,
+      hadBear: false,
+      multiplier: 1 as const,
+      cardPoints: 0,
+    };
+    const trick2TigerGoneState: GameState = {
+      ...trick1State,
+      completedTricks: [trick1WithTigerPlayed],
+      hands: {
+        north: [
+          makeSuited('green', '40k'),
+          makeSuited('green', '30k'),
+          makeSuited('green', '7'),
+          makeSuited('yellow', '9'),
+        ],
+        east: [makeSuited('green', '9'), makeSuited('red', '4')],
+        south: [makeSuited('yellow', '2')],
+        west: [makeSuited('green', '2')],
+      },
+      currentTrick: {
+        trickNumber: 2,
+        leader: 'north',
+        plays: [],
+      },
+    };
+    const leadAfterTigerGone = chooseAiCard(trick2TigerGoneState, 'north');
+    expect(leadAfterTigerGone.id).toBe('green-40k');
+  });
 });
